@@ -15,7 +15,7 @@ function CustomModals({
       {/* Custom Alert/Notification Modal */}
       {alertModalState.isOpen && (
         <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="glass-card rounded-2xl p-6 max-w-sm w-full animate-fade-in flex flex-col gap-4">
+          <div className="glass-card-dark rounded-2xl p-6 max-w-sm w-full animate-fade-in flex flex-col gap-4">
             <div className="flex items-center gap-3 text-amber-500">
               <AlertTriangle size={24} className="text-amber-400" />
               <h3 className="text-lg font-semibold text-white">Alert</h3>
@@ -34,7 +34,7 @@ function CustomModals({
       {/* Custom Delete Confirmation Modal */}
       {deleteConfirmState.isOpen && (
         <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="glass-card rounded-2xl p-6 max-w-sm w-full animate-fade-in flex flex-col gap-4">
+          <div className="glass-card-dark rounded-2xl p-6 max-w-sm w-full animate-fade-in flex flex-col gap-4">
             <div className="flex items-center gap-3 text-rose-500">
               <Trash2 size={24} className="text-rose-400" />
               <h3 className="text-lg font-semibold text-white">Delete File?</h3>

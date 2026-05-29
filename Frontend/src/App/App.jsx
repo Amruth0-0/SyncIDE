@@ -64,6 +64,13 @@ function App() {
   const [editingFileName, setEditingFileName] = useState("")
   const [showLangDropdown, setShowLangDropdown] = useState(false)
 
+  // Theme state
+  const [theme, setTheme] = useState(() => localStorage.getItem("syncide_theme") || "dark")
+
+  useEffect(() => {
+    localStorage.setItem("syncide_theme", theme)
+  }, [theme])
+
   // Custom modal states to replace browser alert/confirm
   const [deleteConfirmState, setDeleteConfirmState] = useState({
     isOpen: false,
@@ -581,6 +588,8 @@ function App() {
         isCheckingRoom={isCheckingRoom}
         handleJoin={handleJoin}
         generateRoomCode={generateRoomCode}
+        theme={theme}
+        setTheme={setTheme}
       />
     )
   }
@@ -589,7 +598,7 @@ function App() {
   // Collaborative IDE View
   // ----------------------------------------------------
   return (
-    <main className="h-screen w-full bg-slate-950 flex text-slate-100 overflow-hidden font-sans selection:bg-indigo-500/40">
+    <main className={`h-screen w-full bg-bg-primary flex text-text-primary overflow-hidden font-sans selection:bg-indigo-500/40 ${theme}`}>
       
       {/* 1. LEFT NAVBAR */}
       <LeftSidebar
@@ -619,10 +628,11 @@ function App() {
         startRename={startRename}
         handleRename={handleRename}
         handleDeleteFile={handleDeleteFile}
+        theme={theme}
       />
 
       {/* 2. MAIN WORKSPACE AREA */}
-      <section className="flex-1 h-full flex flex-col overflow-hidden bg-slate-950">
+      <section className="flex-1 h-full flex flex-col overflow-hidden bg-bg-primary">
         
         {/* A. EDITOR HEADER & TABS BAR */}
         <TopToolbar
@@ -637,6 +647,8 @@ function App() {
           handleLanguageChange={handleLanguageChange}
           handleCopyLink={handleCopyLink}
           copiedLink={copiedLink}
+          theme={theme}
+          setTheme={setTheme}
         />
 
         {/* B. MONACO EDITOR CONTAINER */}
@@ -644,6 +656,7 @@ function App() {
           activeFileId={activeFileId}
           setIsAddingFile={setIsAddingFile}
           handleEditorMount={handleEditorMount}
+          theme={theme}
         />
       </section>
 

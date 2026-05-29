@@ -4,14 +4,15 @@ import { Folder } from "lucide-react"
 function EditorContainer({
   activeFileId,
   setIsAddingFile,
-  handleEditorMount
+  handleEditorMount,
+  theme
 }) {
   return (
-    <div className="flex-1 w-full bg-slate-950 relative min-h-0">
+    <div className="flex-1 w-full bg-bg-primary relative min-h-0">
       {activeFileId ? (
         <Editor
           height="100%"
-          theme="vs-dark"
+          theme={theme === "dark" ? "vs-dark" : "light"}
           options={{
             fontSize: 14,
             fontFamily: "'Fira Code', 'Courier New', Courier, monospace",
@@ -27,12 +28,12 @@ function EditorContainer({
           onMount={handleEditorMount}
         />
       ) : (
-        <div className="h-full w-full flex flex-col items-center justify-center text-slate-500 gap-3">
-          <Folder size={48} className="text-slate-800 stroke-[1.5]" />
+        <div className="h-full w-full flex flex-col items-center justify-center text-text-muted gap-3">
+          <Folder size={48} className="text-text-muted/40 stroke-[1.5]" />
           <p className="text-sm font-medium">No files open in the workspace.</p>
           <button
             onClick={() => setIsAddingFile(true)}
-            className="px-3.5 py-1.5 bg-slate-900 border border-slate-800 hover:border-slate-700 text-slate-300 hover:text-slate-100 rounded-lg text-xs font-medium transition-all cursor-pointer"
+            className="px-3.5 py-1.5 bg-bg-secondary border border-border-primary hover:border-indigo-500 text-text-secondary hover:text-text-primary rounded-lg text-xs font-medium transition-all cursor-pointer"
           >
             Create File
           </button>

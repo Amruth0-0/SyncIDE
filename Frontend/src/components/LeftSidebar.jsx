@@ -90,12 +90,12 @@ function LeftSidebar({
   handleDeleteFile
 }) {
   return (
-    <aside className="w-80 h-full bg-slate-900 border-r border-slate-800 flex flex-col justify-between shrink-0">
+    <aside className="w-80 h-full bg-bg-secondary border-r border-border-primary flex flex-col justify-between shrink-0">
       
       {/* Top Section */}
       <div className="flex flex-col overflow-y-auto flex-1">
         {/* Logo & Leave Button */}
-        <div className="p-4 border-b border-slate-800/80 flex items-center justify-between">
+        <div className="p-4 border-b border-border-primary flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <span className="p-1.5 bg-indigo-600 rounded-lg shadow-md shadow-indigo-600/10 flex items-center justify-center">
               <FileCode size={18} className="text-white" />
@@ -104,7 +104,7 @@ function LeftSidebar({
           </div>
           <button
             onClick={handleLeave}
-            className="p-1.5 rounded-lg border border-slate-800 hover:border-slate-700 text-slate-400 hover:text-rose-400 transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg border border-border-primary hover:border-rose-450 text-text-secondary hover:text-rose-500 transition-colors cursor-pointer"
             title="Leave Room"
           >
             <LogOut size={16} />
@@ -112,12 +112,12 @@ function LeftSidebar({
         </div>
 
         {/* Room Details Panel */}
-        <div className="p-4 border-b border-slate-800/50 bg-slate-950/20 flex flex-col gap-3">
+        <div className="p-4 border-b border-border-primary bg-bg-primary/20 flex flex-col gap-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Room Code</span>
+            <span className="text-xs font-semibold text-text-muted uppercase tracking-wider">Room Code</span>
             <button
               onClick={handleCopyRoomCode}
-              className="text-xs font-mono text-indigo-400 hover:text-indigo-300 font-bold bg-indigo-500/10 hover:bg-indigo-500/20 px-2 py-0.5 rounded flex items-center gap-1 transition-all cursor-pointer"
+              className="text-xs font-mono text-indigo-500 dark:text-indigo-400 hover:text-indigo-300 font-bold bg-indigo-500/10 hover:bg-indigo-500/20 px-2 py-0.5 rounded flex items-center gap-1 transition-all cursor-pointer"
             >
               {roomCode}
               {copiedRoom ? <Check size={12} /> : <Copy size={11} />}
@@ -127,11 +127,11 @@ function LeftSidebar({
           {/* Active Users presence list */}
           <div>
             <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-1">
+              <span className="text-xs font-semibold text-text-muted uppercase tracking-wider flex items-center gap-1">
                 <Users size={12} />
                 Active Users
               </span>
-              <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">
+              <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-bg-primary border border-border-primary text-text-secondary">
                 {users.length}/2
               </span>
             </div>
@@ -140,13 +140,13 @@ function LeftSidebar({
               {users.map((u, index) => (
                 <li
                   key={index}
-                  className="flex items-center gap-2 p-2 bg-slate-900/60 border border-slate-850 rounded-lg text-xs font-medium"
+                  className="flex items-center gap-2 p-2 bg-bg-primary border border-border-primary rounded-lg text-xs font-medium"
                 >
                   <span
                     className="w-2.5 h-2.5 rounded-full shrink-0 animate-pulse"
                     style={{ backgroundColor: u.color }}
                   />
-                  <span className="truncate text-slate-200">
+                  <span className="truncate text-text-primary">
                     {u.userName} {u.userName === userName ? "(You)" : ""}
                   </span>
                 </li>
@@ -158,13 +158,13 @@ function LeftSidebar({
         {/* File Explorer Panel */}
         <div className="p-4 flex-1 flex flex-col min-h-0">
           <div className="flex items-center justify-between mb-3 shrink-0">
-            <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-1">
+            <span className="text-xs font-semibold text-text-muted uppercase tracking-wider flex items-center gap-1">
               <Folder size={12} />
               Workspace Files
             </span>
             <button
               onClick={() => setIsAddingFile(true)}
-              className="p-1 hover:bg-slate-850 rounded text-slate-400 hover:text-indigo-400 transition-colors cursor-pointer"
+              className="p-1 hover:bg-sidebar-hover rounded text-text-secondary hover:text-indigo-500 transition-colors cursor-pointer"
               title="Add New File"
             >
               <Plus size={16} />
@@ -173,7 +173,7 @@ function LeftSidebar({
 
           {/* Create File Form */}
           {isAddingFile && (
-            <form onSubmit={handleAddFile} className="mb-4 p-3 bg-slate-950/40 border border-indigo-500/20 rounded-xl shrink-0">
+            <form onSubmit={handleAddFile} className="mb-4 p-3 bg-bg-primary/45 border border-indigo-500/20 rounded-xl shrink-0">
               <div className="flex items-center gap-1.5 mb-1.5">
                 <input
                   type="text"
@@ -181,7 +181,7 @@ function LeftSidebar({
                   value={newFileName}
                   onChange={(e) => setNewFileName(e.target.value)}
                   autoFocus
-                  className="flex-1 text-xs p-1.5 bg-slate-900 border border-slate-850 text-white rounded focus:outline-none focus:border-indigo-500 font-mono"
+                  className="flex-1 text-xs p-1.5 bg-input-bg border border-border-primary text-text-primary rounded focus:outline-none focus:border-indigo-500 font-mono"
                 />
                 <button
                   type="submit"
@@ -196,13 +196,13 @@ function LeftSidebar({
                     setNewFileName("")
                     setNewFileError("")
                   }}
-                  className="p-1.5 bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-rose-400 rounded transition-colors cursor-pointer"
+                  className="p-1.5 bg-bg-tertiary hover:bg-sidebar-hover text-text-secondary hover:text-rose-500 rounded transition-colors cursor-pointer"
                 >
                   <X size={12} />
                 </button>
               </div>
               {newFileError && (
-                <p className="text-[10px] text-rose-400 mt-1">{newFileError}</p>
+                <p className="text-[10px] text-rose-450 mt-1">{newFileError}</p>
               )}
             </form>
           )}
@@ -231,8 +231,8 @@ function LeftSidebar({
                   }}
                   className={`group flex items-center justify-between p-2 rounded-lg text-xs font-medium cursor-pointer transition-all border ${
                     isSelected
-                      ? "bg-indigo-600/10 border-indigo-500/20 text-indigo-200"
-                      : "hover:bg-slate-850/60 border-transparent text-slate-400 hover:text-slate-200"
+                      ? "bg-indigo-600/10 border-indigo-500/20 text-indigo-500 dark:text-indigo-200"
+                      : "hover:bg-sidebar-hover border-transparent text-text-secondary hover:text-text-primary"
                   }`}
                 >
                   {isEditing ? (
@@ -246,22 +246,22 @@ function LeftSidebar({
                         if (e.key === "Enter") handleRename(file.id)
                         if (e.key === "Escape") setEditingFileId(null)
                       }}
-                      className="w-full text-xs p-1 bg-slate-900 border border-slate-700 text-white rounded font-mono focus:outline-none"
+                      className="w-full text-xs p-1 bg-input-bg border border-border-primary text-text-primary rounded font-mono focus:outline-none"
                     />
                   ) : (
                     <>
                       <div className="flex items-center gap-2 min-w-0">
                         {getLanguageFromExtension(file.name) !== "plaintext" ? (
-                          <FileCode size={14} className="text-indigo-400 shrink-0" />
+                          <FileCode size={14} className="text-indigo-500 dark:text-indigo-400 shrink-0" />
                         ) : (
-                          <FileText size={14} className="text-slate-500 shrink-0" />
+                          <FileText size={14} className="text-text-muted shrink-0" />
                         )}
                         <span className="truncate font-mono">{file.name}</span>
                         
                         {/* Collaborator dot badge */}
                         {otherUser && (
                           <span
-                            className="w-2.5 h-2.5 rounded-full border border-slate-950 flex items-center justify-center shrink-0 cursor-help"
+                            className="w-2.5 h-2.5 rounded-full border border-bg-secondary flex items-center justify-center shrink-0 cursor-help"
                             style={{ backgroundColor: otherUser.color }}
                             title={`${otherUser.userName} is editing this file`}
                           />
@@ -272,14 +272,14 @@ function LeftSidebar({
                       <div className="flex gap-1 items-center md:opacity-0 group-hover:opacity-100 transition-opacity">
                         <button
                           onClick={(e) => startRename(file, e)}
-                          className="p-1 hover:bg-slate-800 rounded text-slate-500 hover:text-indigo-400 transition-colors cursor-pointer"
+                          className="p-1 hover:bg-bg-primary rounded text-text-muted hover:text-indigo-500 transition-colors cursor-pointer"
                           title="Rename"
                         >
                           <Edit2 size={12} />
                         </button>
                         <button
                           onClick={(e) => handleDeleteFile(file.id, e)}
-                          className="p-1 hover:bg-slate-800 rounded text-slate-500 hover:text-rose-400 transition-colors cursor-pointer"
+                          className="p-1 hover:bg-bg-primary rounded text-text-muted hover:text-rose-500 transition-colors cursor-pointer"
                           title="Delete"
                         >
                           <Trash2 size={12} />
@@ -295,7 +295,7 @@ function LeftSidebar({
       </div>
 
       {/* Footer presence card */}
-      <div className="p-4 border-t border-slate-800/80 bg-slate-950/20 flex items-center gap-3">
+      <div className="p-4 border-t border-border-primary bg-bg-primary/20 flex items-center gap-3">
         <div
           className="w-8 h-8 rounded-xl flex items-center justify-center font-bold text-sm text-slate-950 shrink-0 shadow"
           style={{ backgroundColor: localUserColor }}
@@ -303,8 +303,8 @@ function LeftSidebar({
           {userName.substring(0, 2).toUpperCase()}
         </div>
         <div className="min-w-0">
-          <p className="text-xs font-semibold text-slate-200 truncate">{userName}</p>
-          <p className="text-[10px] text-slate-500 truncate">Workspace Host</p>
+          <p className="text-xs font-semibold text-text-primary truncate">{userName}</p>
+          <p className="text-[10px] text-text-muted truncate">Workspace Host</p>
         </div>
       </div>
     </aside>

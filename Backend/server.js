@@ -26,6 +26,7 @@ const io = new Server(httpServer, {
 
 // Configure YSocketIO with a 2-client capacity limit check on handshake
 const ySocketIO = new YSocketIO(io, {
+  gcEnabled: true,
   authenticate: async (handshake) => {
     const roomCode = handshake.auth?.roomCode || handshake.query?.roomCode
     if (!roomCode) {

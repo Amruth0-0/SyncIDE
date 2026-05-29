@@ -1,5 +1,53 @@
 @import "tailwindcss";
 
+@theme {
+  --color-bg-primary: var(--bg-primary);
+  --color-bg-secondary: var(--bg-secondary);
+  --color-bg-tertiary: var(--bg-tertiary);
+  --color-border-primary: var(--border-primary);
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-muted: var(--text-muted);
+  --color-tab-selected: var(--tab-selected-bg);
+  --color-tab-hover: var(--tab-hover-bg);
+  --color-sidebar-hover: var(--sidebar-hover-bg);
+  --color-input-bg: var(--input-bg);
+}
+
+:root {
+  /* Default: Dark Theme */
+  --bg-primary: #020617; /* slate-950 */
+  --bg-secondary: #0f172a; /* slate-900 */
+  --bg-tertiary: #1e293b; /* slate-800 */
+  --border-primary: rgba(30, 41, 59, 0.8);
+  --text-primary: #f8fafc; /* slate-50 */
+  --text-secondary: #94a3b8; /* slate-400 */
+  --text-muted: #64748b; /* slate-500 */
+  --input-bg: #0f172a;
+  --card-bg: rgba(17, 17, 27, 0.75);
+  --card-border: rgba(255, 255, 255, 0.08);
+  --tab-selected-bg: #030712;
+  --tab-hover-bg: rgba(30, 41, 59, 0.4);
+  --sidebar-hover-bg: rgba(30, 41, 59, 0.6);
+}
+
+.light {
+  /* Light Theme */
+  --bg-primary: #f8fafc; /* slate-50 */
+  --bg-secondary: #ffffff; /* white */
+  --bg-tertiary: #f1f5f9; /* slate-100 */
+  --border-primary: #e2e8f0; /* slate-200 */
+  --text-primary: #0f172a; /* slate-900 */
+  --text-secondary: #475569; /* slate-600 */
+  --text-muted: #94a3b8; /* slate-400 */
+  --input-bg: #f8fafc;
+  --card-bg: rgba(255, 255, 255, 0.85);
+  --card-border: rgba(0, 0, 0, 0.08);
+  --tab-selected-bg: #e2e8f0;
+  --tab-hover-bg: rgba(226, 232, 240, 0.5);
+  --sidebar-hover-bg: rgba(226, 232, 240, 0.7);
+}
+
 /* Yjs Collaborative Remote Selection and Cursors */
 .yRemoteSelection {
   transition: background-color 0.2s ease;
@@ -18,20 +66,27 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: rgba(30, 30, 40, 0.3);
+  background: rgba(30, 30, 40, 0.1);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(148, 163, 184, 0.3);
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.25);
+  background: rgba(148, 163, 184, 0.5);
 }
 
 /* Glassmorphism Classes */
 .glass-card {
+  background: var(--card-bg);
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--card-border);
+  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.12);
+}
+
+.glass-card-dark {
   background: rgba(17, 17, 27, 0.75);
   backdrop-filter: blur(16px);
   border: 1px solid rgba(255, 255, 255, 0.08);
