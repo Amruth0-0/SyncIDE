@@ -109,6 +109,7 @@ function App() {
   const editorRef = useRef(null)
   const monacoRef = useRef(null)
   const bindingRef = useRef(null)
+  const remoteDecorationsRef = useRef([])
   const [provider, setProvider] = useState(null)
   const [users, setUsers] = useState([])
   const [files, setFiles] = useState([]) // local copy of synchronized file state
@@ -258,51 +259,68 @@ function App() {
     }
   }, [provider, activeFileId, userName, localUserColor])
 
-  // Dynamic CSS injection for collaborative cursors
+  // Handle collaborative cursor line highlights and selection tracking
   useEffect(() => {
-    if (!provider) return
+    if (!provider || !activeFileId) return
 
     const handleAwarenessChange = () => {
+      const editor = editorRef.current
+      const monaco = monacoRef.current
+      if (!editor || !monaco) return
+
+      const model = editor.getModel()
+      if (!model) return
+
       const states = provider.awareness.getStates()
+      const newDecorations = []
       let css = ""
 
       states.forEach((state, clientID) => {
-        if (clientID !== provider.doc.clientID && state.user) {
+        // Only track remote users currently looking at the same file
+        if (
+          clientID !== ydoc.clientID &&
+          state.user &&
+          state.user.activeFileId === activeFileId
+        ) {
           const color = state.user.color || "#3b82f6"
           const name = state.user.userName || "Collaborator"
 
-          css += `
-            .yRemoteSelection-${clientID} {
-              background-color: ${color}30 !important;
+          // Check if remote selection head exists
+          if (state.selection && state.selection.head) {
+            const headAbs = Y.createAbsolutePositionFromRelativePosition(state.selection.head, ydoc)
+            
+            // Ensure the cursor position belongs to the active file Y.Text
+            const activeFileMap = yfilesMap.get(activeFileId)
+            const activeYText = activeFileMap?.get("content")
+
+            if (headAbs && headAbs.type === activeYText) {
+              const pos = model.getPositionAt(headAbs.index)
+
+              css += `
+                .collaborator-line-${clientID} {
+                  background-color: ${color}09 !important;
+                }
+                .collaborator-gutter-${clientID} {
+                  border-left: 3px solid ${color} !important;
+                  margin-left: 4px;
+                }
+              `
+
+              newDecorations.push({
+                range: new monaco.Range(pos.lineNumber, 1, pos.lineNumber, 1),
+                options: {
+                  isWholeLine: true,
+                  className: `collaborator-line-${clientID}`,
+                  lineDecorationsClassName: `collaborator-gutter-${clientID}`,
+                  hoverMessage: { value: `${name} is typing on this line` }
+                }
+              })
             }
-            .yRemoteSelectionHead-${clientID} {
-              border-left: 2px solid ${color} !important;
-            }
-            .yRemoteSelectionHead-${clientID}::after {
-              content: "${name}";
-              position: absolute;
-              top: -16px;
-              left: -2px;
-              background-color: ${color};
-              color: #ffffff;
-              font-size: 9px;
-              font-family: ui-sans-serif, system-ui, sans-serif;
-              font-weight: 600;
-              padding: 0.5px 4px;
-              border-radius: 2px;
-              white-space: nowrap;
-              opacity: 0;
-              transition: opacity 0.15s ease-in-out;
-              pointer-events: none;
-              z-index: 50;
-            }
-            .yRemoteSelectionHead-${clientID}:hover::after {
-              opacity: 1;
-            }
-          `
+          }
         }
       })
 
+      // Inject dynamic CSS rules for line styling
       let styleEl = document.getElementById("y-monaco-dynamic-styles")
       if (!styleEl) {
         styleEl = document.createElement("style")
@@ -310,15 +328,29 @@ function App() {
         document.head.appendChild(styleEl)
       }
       styleEl.innerHTML = css
+
+      // Apply row highlights
+      remoteDecorationsRef.current = editor.deltaDecorations(
+        remoteDecorationsRef.current,
+        newDecorations
+      )
     }
 
     provider.awareness.on("change", handleAwarenessChange)
+    handleAwarenessChange() // run initial check
+
     return () => {
       provider.awareness.off("change", handleAwarenessChange)
       const styleEl = document.getElementById("y-monaco-dynamic-styles")
       if (styleEl) styleEl.remove()
+      
+      // Clear line highlights on cleanup
+      if (editorRef.current && remoteDecorationsRef.current.length > 0) {
+        editorRef.current.deltaDecorations(remoteDecorationsRef.current, [])
+        remoteDecorationsRef.current = []
+      }
     }
-  }, [provider])
+  }, [provider, activeFileId, yfilesMap, ydoc])
 
   // Monaco binding management on active tab switch
   useEffect(() => {
@@ -354,19 +386,40 @@ function App() {
     // Set model into editor
     editor.setModel(model)
 
-    // Bind Monaco editor & model to Yjs text buffer
+    // Bind Monaco editor & model to Yjs text buffer (pass null to awareness to disable default selections)
     const binding = new MonacoBinding(
       ytext,
       model,
       new Set([editor]),
-      provider.awareness
+      null
     )
     bindingRef.current = binding
+
+    // Handle manual cursor position broadcasting to awareness
+    const cursorListener = editor.onDidChangeCursorSelection(() => {
+      const sel = editor.getSelection()
+      if (sel) {
+        let anchor = model.getOffsetAt(sel.getStartPosition())
+        let head = model.getOffsetAt(sel.getEndPosition())
+        
+        provider.awareness.setLocalStateField("selection", {
+          anchor: Y.createRelativePositionFromTypeIndex(ytext, anchor),
+          head: Y.createRelativePositionFromTypeIndex(ytext, head)
+        })
+      }
+    })
 
     return () => {
       if (bindingRef.current) {
         bindingRef.current.destroy()
         bindingRef.current = null
+      }
+      cursorListener.dispose()
+      
+      // Clean up decorations on switch
+      if (editorRef.current && remoteDecorationsRef.current.length > 0) {
+        editorRef.current.deltaDecorations(remoteDecorationsRef.current, [])
+        remoteDecorationsRef.current = []
       }
     }
   }, [activeFileId, provider, files])
