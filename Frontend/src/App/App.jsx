@@ -1,27 +1,16 @@
 import "./App.css"
-import { Editor } from "@monaco-editor/react"
 import { MonacoBinding } from "y-monaco"
 import { useRef, useMemo, useState, useEffect } from "react"
 import * as Y from "yjs"
 import { SocketIOProvider } from "y-socket.io"
-import {
-  Folder,
-  Plus,
-  Trash2,
-  Edit2,
-  Share2,
-  Copy,
-  Check,
-  X,
-  ChevronDown,
-  LogOut,
-  Users,
-  FileCode,
-  AlertTriangle,
-  RefreshCw,
-  PlusCircle,
-  FileText
-} from "lucide-react"
+
+// Component imports
+import Lobby from "../components/Lobby"
+import LeftSidebar from "../components/LeftSidebar"
+import { getLanguageFromExtension } from "../components/LeftSidebar"
+import TopToolbar from "../components/TopToolbar"
+import EditorContainer from "../components/EditorContainer"
+import CustomModals from "../components/CustomModals"
 
 // Assign colors to collaborators
 const USER_COLORS = [
@@ -32,55 +21,6 @@ const USER_COLORS = [
   "#a855f7", // Purple
   "#ff7849", // Orange
 ]
-
-const getLanguageFromExtension = (filename) => {
-  const ext = filename.split(".").pop().toLowerCase()
-  switch (ext) {
-    case "js":
-    case "jsx":
-      return "javascript"
-    case "ts":
-    case "tsx":
-      return "typescript"
-    case "html":
-    case "htm":
-      return "html"
-    case "css":
-      return "css"
-    case "json":
-      return "json"
-    case "py":
-    case "pyw":
-      return "python"
-    case "cpp":
-    case "cc":
-    case "h":
-    case "hpp":
-      return "cpp"
-    case "c":
-      return "c"
-    case "java":
-      return "java"
-    case "cs":
-      return "csharp"
-    case "rs":
-      return "rust"
-    case "go":
-      return "go"
-    case "md":
-    case "markdown":
-      return "markdown"
-    case "sql":
-      return "sql"
-    case "yaml":
-    case "yml":
-      return "yaml"
-    case "xml":
-      return "xml"
-    default:
-      return "plaintext"
-  }
-}
 
 // Generate a random 5 character room code
 const generateRoomCode = () => {
@@ -618,6 +558,12 @@ function App() {
     setTimeout(() => setCopiedRoom(false), 2000)
   }
 
+  // Editor mount callback
+  const handleEditorMount = (editor, monaco) => {
+    editorRef.current = editor
+    monacoRef.current = monaco
+  }
+
   // Active File Info
   const activeFile = files.find((f) => f.id === activeFileId)
 
@@ -626,86 +572,16 @@ function App() {
   // ----------------------------------------------------
   if (!userName || !roomCode) {
     return (
-      <main className="h-screen w-full bg-slate-950 flex flex-col justify-center items-center p-4 selection:bg-indigo-500 selection:text-white">
-        {/* Background Gradients */}
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(99,102,241,0.15),rgba(255,255,255,0))]" />
-        
-        <div className="w-full max-w-md z-10 animate-fade-in">
-          {/* Header Title */}
-          <div className="text-center mb-8">
-            <h1 className="text-4xl font-extrabold tracking-tight text-white mb-2 flex items-center justify-center gap-3">
-              <span className="p-2 bg-indigo-600 rounded-xl shadow-lg shadow-indigo-600/30 flex items-center justify-center">
-                <FileCode size={30} className="text-indigo-100" />
-              </span>
-              <span className="gradient-text">SyncIDE</span>
-            </h1>
-            <p className="text-slate-400 text-sm">Real-time collaborative pair programming environment</p>
-          </div>
-
-          {/* Lobby Card */}
-          <div className="glass-card rounded-2xl p-8">
-            <h2 className="text-xl font-semibold text-white mb-6">Join a Room</h2>
-            
-            <form onSubmit={handleJoin} className="flex flex-col gap-5">
-              <div>
-                <label className="block text-slate-300 text-xs font-semibold uppercase tracking-wider mb-2">Your Name</label>
-                <input
-                  type="text"
-                  placeholder="Enter username"
-                  value={lobbyName}
-                  onChange={(e) => setLobbyName(e.target.value)}
-                  className="w-full p-3 bg-slate-900 border border-slate-800 rounded-xl text-white glow-input transition-all placeholder:text-slate-600"
-                />
-              </div>
-
-              <div>
-                <label className="block text-slate-300 text-xs font-semibold uppercase tracking-wider mb-2">Room Code</label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    placeholder="Enter 5-char code"
-                    value={lobbyRoom}
-                    onChange={(e) => setLobbyRoom(e.target.value.toUpperCase())}
-                    maxLength={10}
-                    className="flex-1 p-3 bg-slate-900 border border-slate-800 rounded-xl text-white glow-input uppercase font-mono tracking-widest placeholder:normal-case placeholder:font-sans placeholder:tracking-normal placeholder:text-slate-600"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setLobbyRoom(generateRoomCode())}
-                    className="px-3 bg-slate-900 border border-slate-800 hover:border-slate-700 text-slate-300 hover:text-white rounded-xl transition-all flex items-center gap-1.5 text-xs font-medium"
-                    title="Generate code"
-                  >
-                    <PlusCircle size={15} />
-                    New
-                  </button>
-                </div>
-              </div>
-
-              {joinError && (
-                <div className="p-3.5 bg-rose-500/10 border border-rose-500/20 rounded-xl flex gap-2.5 items-start text-xs text-rose-300 animate-shake">
-                  <AlertTriangle size={18} className="shrink-0 text-rose-400" />
-                  <span>{joinError}</span>
-                </div>
-              )}
-
-              <button
-                type="submit"
-                disabled={isCheckingRoom}
-                className="w-full p-3.5 mt-2 bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 disabled:opacity-50 text-white rounded-xl font-semibold shadow-lg shadow-indigo-600/20 hover:shadow-indigo-600/30 transition-all flex items-center justify-center gap-2 cursor-pointer"
-              >
-                {isCheckingRoom ? (
-                  <>
-                    <RefreshCw size={18} className="animate-spin" />
-                    Checking Capacity...
-                  </>
-                ) : (
-                  "Enter Sandbox"
-                )}
-              </button>
-            </form>
-          </div>
-        </div>
-      </main>
+      <Lobby
+        lobbyName={lobbyName}
+        setLobbyName={setLobbyName}
+        lobbyRoom={lobbyRoom}
+        setLobbyRoom={setLobbyRoom}
+        joinError={joinError}
+        isCheckingRoom={isCheckingRoom}
+        handleJoin={handleJoin}
+        generateRoomCode={generateRoomCode}
+      />
     )
   }
 
@@ -715,410 +591,70 @@ function App() {
   return (
     <main className="h-screen w-full bg-slate-950 flex text-slate-100 overflow-hidden font-sans selection:bg-indigo-500/40">
       
-      {/* 1. LEFT NAVBAR (File tree & metadata explorer) */}
-      <aside className="w-80 h-full bg-slate-900 border-r border-slate-800 flex flex-col justify-between shrink-0">
-        
-        {/* Top Section */}
-        <div className="flex flex-col overflow-y-auto flex-1">
-          {/* Logo & Leave Button */}
-          <div className="p-4 border-b border-slate-800/80 flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <span className="p-1.5 bg-indigo-600 rounded-lg shadow-md shadow-indigo-600/10 flex items-center justify-center">
-                <FileCode size={18} className="text-white" />
-              </span>
-              <span className="font-bold text-lg tracking-tight gradient-text">SyncIDE</span>
-            </div>
-            <button
-              onClick={handleLeave}
-              className="p-1.5 rounded-lg border border-slate-800 hover:border-slate-700 text-slate-400 hover:text-rose-400 transition-colors cursor-pointer"
-              title="Leave Room"
-            >
-              <LogOut size={16} />
-            </button>
-          </div>
-
-          {/* Room Details Panel */}
-          <div className="p-4 border-b border-slate-800/50 bg-slate-950/20 flex flex-col gap-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Room Code</span>
-              <button
-                onClick={handleCopyRoomCode}
-                className="text-xs font-mono text-indigo-400 hover:text-indigo-300 font-bold bg-indigo-500/10 hover:bg-indigo-500/20 px-2 py-0.5 rounded flex items-center gap-1 transition-all cursor-pointer"
-              >
-                {roomCode}
-                {copiedRoom ? <Check size={12} /> : <Copy size={11} />}
-              </button>
-            </div>
-            
-            {/* Active Users presence list */}
-            <div>
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-1">
-                  <Users size={12} />
-                  Active Users
-                </span>
-                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">
-                  {users.length}/2
-                </span>
-              </div>
-              
-              <ul className="flex flex-col gap-1.5 mt-1.5">
-                {users.map((u, index) => (
-                  <li
-                    key={index}
-                    className="flex items-center gap-2 p-2 bg-slate-900/60 border border-slate-850 rounded-lg text-xs font-medium"
-                  >
-                    <span
-                      className="w-2.5 h-2.5 rounded-full shrink-0 animate-pulse"
-                      style={{ backgroundColor: u.color }}
-                    />
-                    <span className="truncate text-slate-200">
-                      {u.userName} {u.userName === userName ? "(You)" : ""}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-
-          {/* File Explorer Explorer Panel */}
-          <div className="p-4 flex-1 flex flex-col min-h-0">
-            <div className="flex items-center justify-between mb-3 shrink-0">
-              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider flex items-center gap-1">
-                <Folder size={12} />
-                Workspace Files
-              </span>
-              <button
-                onClick={() => setIsAddingFile(true)}
-                className="p-1 hover:bg-slate-850 rounded text-slate-400 hover:text-indigo-400 transition-colors cursor-pointer"
-                title="Add New File"
-              >
-                <Plus size={16} />
-              </button>
-            </div>
-
-            {/* Create File Form */}
-            {isAddingFile && (
-              <form onSubmit={handleAddFile} className="mb-4 p-3 bg-slate-950/40 border border-indigo-500/20 rounded-xl shrink-0">
-                <div className="flex items-center gap-1.5 mb-1.5">
-                  <input
-                    type="text"
-                    placeholder="filename.js"
-                    value={newFileName}
-                    onChange={(e) => setNewFileName(e.target.value)}
-                    autoFocus
-                    className="flex-1 text-xs p-1.5 bg-slate-900 border border-slate-850 text-white rounded focus:outline-none focus:border-indigo-500 font-mono"
-                  />
-                  <button
-                    type="submit"
-                    className="p-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded transition-colors cursor-pointer"
-                  >
-                    <Check size={12} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsAddingFile(false)
-                      setNewFileName("")
-                      setNewFileError("")
-                    }}
-                    className="p-1.5 bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-rose-400 rounded transition-colors cursor-pointer"
-                  >
-                    <X size={12} />
-                  </button>
-                </div>
-                {newFileError && (
-                  <p className="text-[10px] text-rose-400 mt-1">{newFileError}</p>
-                )}
-              </form>
-            )}
-
-            {/* File List */}
-            <div className="flex-1 overflow-y-auto space-y-1">
-              {files.map((file) => {
-                const isSelected = activeFileId === file.id
-                const isEditing = editingFileId === file.id
-                
-                // Check if other collaborator is viewing this file
-                const otherUser = users.find(
-                  (u) => u.userName !== userName && u.activeFileId === file.id
-                )
-
-                return (
-                  <div
-                    key={file.id}
-                    onClick={() => {
-                      if (!isEditing) {
-                        if (!openFileIds.includes(file.id)) {
-                          setOpenFileIds((prev) => [...prev, file.id])
-                        }
-                        setActiveFileId(file.id)
-                      }
-                    }}
-                    className={`group flex items-center justify-between p-2 rounded-lg text-xs font-medium cursor-pointer transition-all border ${
-                      isSelected
-                        ? "bg-indigo-600/10 border-indigo-500/20 text-indigo-200"
-                        : "hover:bg-slate-850/60 border-transparent text-slate-400 hover:text-slate-200"
-                    }`}
-                  >
-                    {isEditing ? (
-                      <input
-                        type="text"
-                        value={editingFileName}
-                        onChange={(e) => setEditingFileName(e.target.value)}
-                        autoFocus
-                        onBlur={() => handleRename(file.id)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") handleRename(file.id)
-                          if (e.key === "Escape") setEditingFileId(null)
-                        }}
-                        className="w-full text-xs p-1 bg-slate-900 border border-slate-700 text-white rounded font-mono focus:outline-none"
-                      />
-                    ) : (
-                      <>
-                        <div className="flex items-center gap-2 min-w-0">
-                          {getLanguageFromExtension(file.name) !== "plaintext" ? (
-                            <FileCode size={14} className="text-indigo-400 shrink-0" />
-                          ) : (
-                            <FileText size={14} className="text-slate-500 shrink-0" />
-                          )}
-                          <span className="truncate font-mono">{file.name}</span>
-                          
-                          {/* Collaborator dot badge */}
-                          {otherUser && (
-                            <span
-                              className="w-2.5 h-2.5 rounded-full border border-slate-950 flex items-center justify-center shrink-0 cursor-help"
-                              style={{ backgroundColor: otherUser.color }}
-                              title={`${otherUser.userName} is editing this file`}
-                            />
-                          )}
-                        </div>
-
-                        {/* File Action Controls */}
-                        <div className="flex gap-1 items-center md:opacity-0 group-hover:opacity-100 transition-opacity">
-                          <button
-                            onClick={(e) => startRename(file, e)}
-                            className="p-1 hover:bg-slate-800 rounded text-slate-500 hover:text-indigo-400 transition-colors cursor-pointer"
-                            title="Rename"
-                          >
-                            <Edit2 size={12} />
-                          </button>
-                          <button
-                            onClick={(e) => handleDeleteFile(file.id, e)}
-                            className="p-1 hover:bg-slate-800 rounded text-slate-500 hover:text-rose-400 transition-colors cursor-pointer"
-                            title="Delete"
-                          >
-                            <Trash2 size={12} />
-                          </button>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          </div>
-        </div>
-
-        {/* Footer presence card */}
-        <div className="p-4 border-t border-slate-800/80 bg-slate-950/20 flex items-center gap-3">
-          <div
-            className="w-8 h-8 rounded-xl flex items-center justify-center font-bold text-sm text-slate-950 shrink-0 shadow"
-            style={{ backgroundColor: localUserColor }}
-          >
-            {userName.substring(0, 2).toUpperCase()}
-          </div>
-          <div className="min-w-0">
-            <p className="text-xs font-semibold text-slate-200 truncate">{userName}</p>
-            <p className="text-[10px] text-slate-500 truncate">Workspace Host</p>
-          </div>
-        </div>
-      </aside>
+      {/* 1. LEFT NAVBAR */}
+      <LeftSidebar
+        roomCode={roomCode}
+        copiedRoom={copiedRoom}
+        handleCopyRoomCode={handleCopyRoomCode}
+        users={users}
+        userName={userName}
+        localUserColor={localUserColor}
+        files={files}
+        activeFileId={activeFileId}
+        setActiveFileId={setActiveFileId}
+        openFileIds={openFileIds}
+        setOpenFileIds={setOpenFileIds}
+        handleLeave={handleLeave}
+        isAddingFile={isAddingFile}
+        setIsAddingFile={setIsAddingFile}
+        newFileName={newFileName}
+        setNewFileName={setNewFileName}
+        newFileError={newFileError}
+        setNewFileError={setNewFileError}
+        handleAddFile={handleAddFile}
+        editingFileId={editingFileId}
+        setEditingFileId={setEditingFileId}
+        editingFileName={editingFileName}
+        setEditingFileName={setEditingFileName}
+        startRename={startRename}
+        handleRename={handleRename}
+        handleDeleteFile={handleDeleteFile}
+      />
 
       {/* 2. MAIN WORKSPACE AREA */}
       <section className="flex-1 h-full flex flex-col overflow-hidden bg-slate-950">
         
         {/* A. EDITOR HEADER & TABS BAR */}
-        <div className="h-12 bg-slate-900 border-b border-slate-800/80 flex items-center justify-between px-3 shrink-0">
-          
-          {/* Scrollable Tabs row */}
-          <div className="flex items-center gap-1 overflow-x-auto flex-1 h-full pr-4 scrollbar-none">
-            {openFileIds.map((id) => {
-              const file = files.find((f) => f.id === id)
-              if (!file) return null
-              const isSelected = activeFileId === id
-
-              return (
-                <div
-                  key={id}
-                  onClick={() => setActiveFileId(id)}
-                  className={`h-full px-3.5 flex items-center gap-2 border-r border-slate-800 text-xs font-medium cursor-pointer transition-all border-b-2 relative ${
-                    isSelected
-                      ? "bg-slate-950 border-b-indigo-500 text-indigo-200"
-                      : "hover:bg-slate-850/40 border-b-transparent text-slate-400 hover:text-slate-200"
-                  }`}
-                >
-                  {getLanguageFromExtension(file.name) !== "plaintext" ? (
-                    <FileCode size={13} className="text-indigo-400" />
-                  ) : (
-                    <FileText size={13} className="text-slate-500" />
-                  )}
-                  <span className="font-mono">{file.name}</span>
-                  <button
-                    onClick={(e) => handleCloseTab(id, e)}
-                    className="p-0.5 hover:bg-slate-800 rounded text-slate-500 hover:text-slate-300 transition-colors cursor-pointer"
-                  >
-                    <X size={10} />
-                  </button>
-                </div>
-              )
-            })}
-          </div>
-
-          {/* Editor actions (Invite, Language dropdown) */}
-          <div className="flex items-center gap-2 shrink-0">
-            {activeFile && (
-              <div className="relative">
-                <button
-                  onClick={() => setShowLangDropdown(!showLangDropdown)}
-                  className="px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs font-semibold text-slate-300 hover:text-slate-100 flex items-center gap-1.5 transition-all cursor-pointer"
-                >
-                  <span className="capitalize font-mono">{activeFile.language}</span>
-                  <ChevronDown size={12} />
-                </button>
-
-                {showLangDropdown && (
-                  <div className="absolute right-0 mt-1.5 w-44 bg-slate-900 border border-slate-850 rounded-xl shadow-xl z-50 py-1.5 overflow-hidden max-h-60 overflow-y-auto">
-                    {[
-                      "javascript",
-                      "typescript",
-                      "html",
-                      "css",
-                      "json",
-                      "python",
-                      "cpp",
-                      "c",
-                      "java",
-                      "csharp",
-                      "rust",
-                      "go",
-                      "markdown",
-                      "sql",
-                      "yaml",
-                      "plaintext",
-                    ].map((lang) => (
-                      <button
-                        key={lang}
-                        onClick={() => handleLanguageChange(lang)}
-                        className={`w-full text-left px-3.5 py-1.5 text-xs capitalize transition-colors hover:bg-indigo-600 hover:text-white cursor-pointer ${
-                          activeFile.language === lang
-                            ? "bg-indigo-600/10 text-indigo-400 font-semibold"
-                            : "text-slate-400"
-                        }`}
-                      >
-                        {lang}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            <button
-              onClick={handleCopyLink}
-              className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-semibold shadow-md shadow-indigo-600/10 hover:shadow-indigo-600/20 transition-all flex items-center gap-1.5 cursor-pointer"
-            >
-              <Share2 size={13} />
-              {copiedLink ? "Copied!" : "Invite"}
-            </button>
-          </div>
-        </div>
+        <TopToolbar
+          openFileIds={openFileIds}
+          activeFileId={activeFileId}
+          setActiveFileId={setActiveFileId}
+          files={files}
+          activeFile={activeFile}
+          handleCloseTab={handleCloseTab}
+          showLangDropdown={showLangDropdown}
+          setShowLangDropdown={setShowLangDropdown}
+          handleLanguageChange={handleLanguageChange}
+          handleCopyLink={handleCopyLink}
+          copiedLink={copiedLink}
+        />
 
         {/* B. MONACO EDITOR CONTAINER */}
-        <div className="flex-1 w-full bg-slate-950 relative min-h-0">
-          {activeFileId ? (
-            <Editor
-              height="100%"
-              theme="vs-dark"
-              options={{
-                fontSize: 14,
-                fontFamily: "'Fira Code', 'Courier New', Courier, monospace",
-                minimap: { enabled: true },
-                automaticLayout: true,
-                padding: { top: 12, bottom: 12 },
-                cursorBlinking: "smooth",
-                cursorSmoothCaretAnimation: "on",
-                renderLineHighlight: "all",
-                tabSize: 2,
-                scrollBeyondLastLine: false,
-              }}
-              onMount={(editor, monaco) => {
-                editorRef.current = editor
-                monacoRef.current = monaco
-              }}
-            />
-          ) : (
-            <div className="h-full w-full flex flex-col items-center justify-center text-slate-500 gap-3">
-              <Folder size={48} className="text-slate-800 stroke-[1.5]" />
-              <p className="text-sm font-medium">No files open in the workspace.</p>
-              <button
-                onClick={() => setIsAddingFile(true)}
-                className="px-3.5 py-1.5 bg-slate-900 border border-slate-800 hover:border-slate-700 text-slate-300 hover:text-slate-100 rounded-lg text-xs font-medium transition-all cursor-pointer"
-              >
-                Create File
-              </button>
-            </div>
-          )}
-        </div>
+        <EditorContainer
+          activeFileId={activeFileId}
+          setIsAddingFile={setIsAddingFile}
+          handleEditorMount={handleEditorMount}
+        />
       </section>
 
-      {/* Custom Alert/Notification Modal */}
-      {alertModalState.isOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="glass-card rounded-2xl p-6 max-w-sm w-full animate-fade-in flex flex-col gap-4">
-            <div className="flex items-center gap-3 text-amber-500">
-              <AlertTriangle size={24} className="text-amber-400" />
-              <h3 className="text-lg font-semibold text-white">Alert</h3>
-            </div>
-            <p className="text-sm text-slate-300">{alertModalState.message}</p>
-            <button
-              onClick={() => setAlertModalState({ isOpen: false, message: "" })}
-              className="mt-2 w-full p-2.5 bg-indigo-600 hover:bg-indigo-500 rounded-xl font-semibold text-white transition-all cursor-pointer"
-            >
-              OK
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Custom Delete Confirmation Modal */}
-      {deleteConfirmState.isOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="glass-card rounded-2xl p-6 max-w-sm w-full animate-fade-in flex flex-col gap-4">
-            <div className="flex items-center gap-3 text-rose-500">
-              <Trash2 size={24} className="text-rose-400" />
-              <h3 className="text-lg font-semibold text-white">Delete File?</h3>
-            </div>
-            <p className="text-sm text-slate-300">
-              Are you sure you want to delete <span className="font-mono text-indigo-400">{deleteConfirmState.fileName}</span>? This action cannot be undone.
-            </p>
-            <div className="flex gap-3 mt-2">
-              <button
-                onClick={() => setDeleteConfirmState({ isOpen: false, fileId: null, fileName: "" })}
-                className="flex-1 p-2.5 bg-slate-800 hover:bg-slate-700 rounded-xl font-semibold text-slate-300 transition-all cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={confirmDeleteFile}
-                className="flex-1 p-2.5 bg-rose-600 hover:bg-rose-500 rounded-xl font-semibold text-white transition-all cursor-pointer"
-              >
-                Delete
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* MODALS */}
+      <CustomModals
+        alertModalState={alertModalState}
+        setAlertModalState={setAlertModalState}
+        deleteConfirmState={deleteConfirmState}
+        setDeleteConfirmState={setDeleteConfirmState}
+        confirmDeleteFile={confirmDeleteFile}
+      />
 
     </main>
   )
