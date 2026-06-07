@@ -11,86 +11,59 @@ import {
   FileCode,
   FileText
 } from "lucide-react"
+import { getLanguageFromExtension } from "../utils/languageUtils"
 
-const getLanguageFromExtension = (filename) => {
-  const ext = filename.split(".").pop().toLowerCase()
-  switch (ext) {
-    case "js":
-    case "jsx":
-      return "javascript"
-    case "ts":
-    case "tsx":
-      return "typescript"
-    case "html":
-    case "htm":
-      return "html"
-    case "css":
-      return "css"
-    case "json":
-      return "json"
-    case "py":
-    case "pyw":
-      return "python"
-    case "cpp":
-    case "cc":
-    case "h":
-    case "hpp":
-      return "cpp"
-    case "c":
-      return "c"
-    case "java":
-      return "java"
-    case "cs":
-      return "csharp"
-    case "rs":
-      return "rust"
-    case "go":
-      return "go"
-    case "md":
-    case "markdown":
-      return "markdown"
-    case "sql":
-      return "sql"
-    case "yaml":
-    case "yml":
-      return "yaml"
-    case "xml":
-      return "xml"
-    default:
-      return "plaintext"
-  }
-}
+import { useAppContext } from "../context/AppContext"
 
-function LeftSidebar({
-  roomCode,
-  copiedRoom,
-  handleCopyRoomCode,
-  users,
-  userName,
-  localUserColor,
-  files,
-  activeFileId,
-  setActiveFileId,
-  openFileIds,
-  setOpenFileIds,
-  handleLeave,
-  isAddingFile,
-  setIsAddingFile,
-  newFileName,
-  setNewFileName,
-  newFileError,
-  setNewFileError,
-  handleAddFile,
-  editingFileId,
-  setEditingFileId,
-  editingFileName,
-  setEditingFileName,
-  startRename,
-  handleRename,
-  handleDeleteFile
-}) {
+function LeftSidebar() {
+  const {
+    roomCode,
+    copiedRoom,
+    handleCopyRoomCode,
+    users,
+    userName,
+    localUserColor,
+    files,
+    activeFileId,
+    setActiveFileId,
+    openFileIds,
+    setOpenFileIds,
+    handleLeave,
+    isAddingFile,
+    setIsAddingFile,
+    newFileName,
+    setNewFileName,
+    newFileError,
+    setNewFileError,
+    handleAddFile,
+    editingFileId,
+    setEditingFileId,
+    editingFileName,
+    setEditingFileName,
+    startRename,
+    handleRename,
+    handleDeleteFile,
+    sidebarOpen,
+    setSidebarOpen,
+    maxRoomSize,
+    connectionStatus
+  } = useAppContext()
+
   return (
-    <aside className="w-80 h-full bg-bg-secondary border-r border-border-primary flex flex-col justify-between shrink-0">
+    <>
+      {/* Mobile Sidebar Backdrop Overlay */}
+      {sidebarOpen && (
+        <div 
+          className="fixed inset-0 z-30 bg-slate-950/40 backdrop-blur-[1px] md:hidden cursor-pointer"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
+      <aside className={`h-full bg-bg-secondary border-r border-border-primary flex flex-col justify-between shrink-0 transition-all duration-300 ease-in-out z-40 md:z-10
+        ${sidebarOpen 
+          ? "fixed md:relative translate-x-0 w-80" 
+          : "fixed md:relative -translate-x-full md:w-0 md:overflow-hidden md:border-r-0"
+        }`}>
       
       {/* Top Section */}
       <div className="flex flex-col overflow-y-auto flex-1">
@@ -131,17 +104,30 @@ function LeftSidebar({
                 <Users size={12} />
                 Active Users
               </span>
-              <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-bg-primary border border-border-primary text-text-secondary">
-                {users.length}/2
-              </span>
+              <div className="flex items-center gap-1.5">
+                <span 
+                  className={`w-2 h-2 rounded-full ${
+                    connectionStatus === "connected" 
+                      ? "bg-emerald-500 shadow-sm shadow-emerald-500/50" 
+                      : connectionStatus === "connecting"
+                      ? "bg-amber-500 animate-pulse"
+                      : "bg-rose-500"
+                  }`}
+                  title={`Server Connection: ${connectionStatus}`}
+                />
+                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-bg-primary border border-border-primary text-text-secondary">
+                  {users.length}/{maxRoomSize}
+                </span>
+              </div>
             </div>
             
             <ul className="flex flex-col gap-1.5 mt-1.5">
-              {users.map((u, index) => (
+              {users.map((u) => (
                 <li
-                  key={index}
+                  key={`${u.userName}_${u.color}`}
                   className="flex items-center gap-2 p-2 bg-bg-primary border border-border-primary rounded-lg text-xs font-medium"
                 >
+
                   <span
                     className="w-2.5 h-2.5 rounded-full shrink-0 animate-pulse"
                     style={{ backgroundColor: u.color }}
@@ -308,8 +294,9 @@ function LeftSidebar({
         </div>
       </div>
     </aside>
+    </>
   )
 }
 
-export { getLanguageFromExtension }
 export default LeftSidebar
+
