@@ -1,12 +1,16 @@
 import { Editor } from "@monaco-editor/react"
 import { Folder } from "lucide-react"
 
-function EditorContainer({
-  activeFileId,
-  setIsAddingFile,
-  handleEditorMount,
-  theme
-}) {
+import { useAppContext } from "../context/AppContext"
+
+function EditorContainer() {
+  const {
+    activeFileId,
+    setIsAddingFile,
+    handleEditorMount,
+    theme
+  } = useAppContext()
+
   return (
     <div className="flex-1 w-full bg-bg-primary relative min-h-0">
       {activeFileId ? (

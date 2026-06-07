@@ -5,49 +5,45 @@ import {
   FileCode,
   FileText,
   Sun,
-  Moon
+  Moon,
+  PanelLeft
 } from "lucide-react"
-import { getLanguageFromExtension } from "./LeftSidebar"
+import { getLanguageFromExtension, SUPPORTED_LANGUAGES } from "../utils/languageUtils"
 
-const SUPPORTED_LANGUAGES = [
-  "javascript",
-  "typescript",
-  "html",
-  "css",
-  "json",
-  "python",
-  "cpp",
-  "c",
-  "java",
-  "csharp",
-  "rust",
-  "go",
-  "markdown",
-  "sql",
-  "yaml",
-  "plaintext",
-]
+import { useAppContext } from "../context/AppContext"
 
-function TopToolbar({
-  openFileIds,
-  activeFileId,
-  setActiveFileId,
-  files,
-  activeFile,
-  handleCloseTab,
-  showLangDropdown,
-  setShowLangDropdown,
-  handleLanguageChange,
-  handleCopyLink,
-  copiedLink,
-  theme,
-  setTheme
-}) {
+function TopToolbar() {
+  const {
+    openFileIds,
+    activeFileId,
+    setActiveFileId,
+    files,
+    activeFile,
+    handleCloseTab,
+    showLangDropdown,
+    setShowLangDropdown,
+    handleLanguageChange,
+    handleCopyLink,
+    copiedLink,
+    theme,
+    setTheme,
+    sidebarOpen,
+    setSidebarOpen
+  } = useAppContext()
+
   return (
     <div className="h-12 bg-bg-secondary border-b border-border-primary flex items-center justify-between px-3 shrink-0">
       
       {/* Scrollable Tabs row */}
       <div className="flex items-center gap-1 overflow-x-auto flex-1 h-full pr-4 scrollbar-none">
+        {/* Toggle Sidebar Button */}
+        <button
+          onClick={() => setSidebarOpen(!sidebarOpen)}
+          className="p-1.5 mr-1 hover:bg-tab-hover rounded-lg text-text-secondary hover:text-text-primary transition-all cursor-pointer flex items-center justify-center"
+          title={sidebarOpen ? "Hide Sidebar" : "Show Sidebar"}
+        >
+          <PanelLeft size={16} className={`transition-transform duration-200 ${sidebarOpen ? "" : "rotate-180"}`} />
+        </button>
         {openFileIds.map((id) => {
           const file = files.find((f) => f.id === id)
           if (!file) return null
