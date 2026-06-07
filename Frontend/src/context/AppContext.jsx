@@ -1,0 +1,712 @@
+import { useRef, useMemo, useState, useEffect } from "react"
+import { AppContext } from "./AppContext"
+import * as Y from "yjs"
+import { SocketIOProvider } from "y-socket.io"
+import { MonacoBinding } from "y-monaco"
+import { getLanguageFromExtension } from "../utils/languageUtils"
+
+
+
+const API_URL = import.meta.env.VITE_API_URL || (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1" ? "http://localhost:3000" : window.location.origin)
+
+const USER_COLORS = [
+  "#f43f5e", // Rose
+  "#3b82f6", // Blue
+  "#10b981", // Emerald
+  "#eab308", // Yellow
+  "#a855f7", // Purple
+  "#ff7849", // Orange
+]
+
+const generateRoomCode = () => {
+  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+  let code = ""
+  for (let i = 0; i < 5; i++) {
+    code += chars.charAt(Math.floor(Math.random() * chars.length))
+  }
+  return code
+}
+
+export function AppProvider({ children }) {
+  // Authentication & Lobby states
+  const [userName, setUserName] = useState(() => localStorage.getItem("syncide_username") || "")
+  const [roomCode, setRoomCode] = useState(() => {
+    return new URLSearchParams(window.location.search).get("room") || ""
+  })
+  const [lobbyName, setLobbyName] = useState(userName)
+  const [lobbyRoom, setLobbyRoom] = useState(roomCode)
+  const [joinError, setJoinError] = useState("")
+  const [isCheckingRoom, setIsCheckingRoom] = useState(false)
+  const [copiedLink, setCopiedLink] = useState(false)
+  const [copiedRoom, setCopiedRoom] = useState(false)
+  const [maxRoomSize, setMaxRoomSize] = useState(2)
+  const [connectionStatus, setConnectionStatus] = useState("disconnected")
+
+
+
+  // Monaco Editor & Yjs states
+  const [editor, setEditor] = useState(null)
+  const [monaco, setMonaco] = useState(null)
+  const bindingRef = useRef(null)
+  const remoteDecorationsRef = useRef([])
+  const [provider, setProvider] = useState(null)
+  const [users, setUsers] = useState([])
+  const [files, setFiles] = useState([])
+  const [openFileIds, setOpenFileIds] = useState([])
+  const [activeFileId, setActiveFileId] = useState(null)
+  const [isSynced, setIsSynced] = useState(false)
+
+  // Sidebar / UI States
+  const [isAddingFile, setIsAddingFile] = useState(false)
+  const [newFileName, setNewFileName] = useState("")
+  const [newFileError, setNewFileError] = useState("")
+  const [editingFileId, setEditingFileId] = useState(null)
+  const [editingFileName, setEditingFileName] = useState("")
+  const [showLangDropdown, setShowLangDropdown] = useState(false)
+  const [sidebarOpen, setSidebarOpen] = useState(() => {
+    if (typeof window !== "undefined") {
+      return window.innerWidth >= 768
+    }
+    return true
+  })
+
+  // Theme state
+  const [theme, setTheme] = useState(() => localStorage.getItem("syncide_theme") || "dark")
+
+  useEffect(() => {
+    localStorage.setItem("syncide_theme", theme)
+    const root = document.documentElement
+    root.classList.remove("light", "dark")
+    root.classList.add(theme)
+  }, [theme])
+
+  // Custom modal states
+  const [deleteConfirmState, setDeleteConfirmState] = useState({
+    isOpen: false,
+    fileId: null,
+    fileName: ""
+  })
+  const [alertModalState, setAlertModalState] = useState({
+    isOpen: false,
+    message: ""
+  })
+
+  // Singleton shared Yjs Doc
+  const ydoc = useMemo(() => new Y.Doc(), [])
+  const yfilesMap = useMemo(() => ydoc.getMap("files"), [ydoc])
+
+  // Get user details
+  const localUserColor = useMemo(() => {
+    const hash = userName.split("").reduce((acc, char) => acc + char.charCodeAt(0), 0)
+    return USER_COLORS[hash % USER_COLORS.length]
+  }, [userName])
+
+  // Check URL changes for room code
+  useEffect(() => {
+    const searchRoom = new URLSearchParams(window.location.search).get("room")
+    if (searchRoom && searchRoom !== roomCode) {
+      setRoomCode(searchRoom)
+      setLobbyRoom(searchRoom)
+    }
+  }, [roomCode])
+
+  // Fetch room status details on mount/refresh
+  useEffect(() => {
+    if (roomCode) {
+      fetch(`${API_URL}/api/room-status/${roomCode}`)
+        .then((res) => res.json())
+        .then((data) => {
+          if (data.success) {
+            setMaxRoomSize(data.maxRoomSize || 2)
+          }
+        })
+        .catch((err) => console.error("Failed to fetch room status on mount:", err))
+    }
+  }, [roomCode])
+
+
+  // Listen to shared files update in Y.Doc
+  useEffect(() => {
+    if (!userName || !roomCode) return
+
+    const updateFilesList = () => {
+      const currentFiles = []
+      yfilesMap.forEach((val, key) => {
+        currentFiles.push({
+          id: key,
+          name: val.get("name"),
+          language: val.get("language"),
+          content: val.get("content")
+        })
+      })
+      setFiles(currentFiles)
+    }
+
+    yfilesMap.observeDeep(updateFilesList)
+    updateFilesList()
+
+    return () => {
+      yfilesMap.unobserveDeep(updateFilesList)
+    }
+  }, [yfilesMap, userName, roomCode])
+
+  // Handle Provider & Socket initialization
+  useEffect(() => {
+    if (userName && roomCode) {
+      const ioProvider = new SocketIOProvider(
+        API_URL,
+        roomCode,
+        ydoc,
+        {
+          autoConnect: true,
+          auth: { roomCode, userName }
+        }
+      )
+
+      const syncPresence = () => {
+        const states = Array.from(ioProvider.awareness.getStates().values())
+        setUsers(states.filter((state) => state.user && state.user.userName).map((state) => state.user))
+      }
+
+      ioProvider.awareness.on("change", syncPresence)
+      syncPresence()
+
+      ioProvider.socket.on("connect_error", (error) => {
+        console.error("Socket connection error:", error)
+        setJoinError("Connection rejected: Room is full (maximum 2 participants).")
+        setUserName("")
+        localStorage.removeItem("syncide_username")
+        ioProvider.disconnect()
+      })
+
+      ioProvider.on("sync", (synced) => {
+        setIsSynced(synced)
+        if (synced && yfilesMap.size === 0) {
+          ydoc.transact(() => {
+            if (yfilesMap.size === 0) {
+              const fileId = "initial_file_" + Date.now()
+              const newFile = new Y.Map()
+              newFile.set("id", fileId)
+              newFile.set("name", "main.js")
+              newFile.set("language", "javascript")
+              newFile.set("content", new Y.Text("// Welcome to SyncIDE!\n// Type your collaborative code here.\n\nconsole.log('Hello Pair Programmers!');\n"))
+              yfilesMap.set(fileId, newFile)
+            }
+          })
+        }
+      })
+
+      // Set initial connection status
+      setConnectionStatus(ioProvider.socket.connected ? "connected" : "connecting")
+
+      const onConnect = () => setConnectionStatus("connected")
+      const onDisconnect = () => setConnectionStatus("disconnected")
+      const onConnectError = () => setConnectionStatus("disconnected")
+
+      ioProvider.socket.on("connect", onConnect)
+      ioProvider.socket.on("disconnect", onDisconnect)
+      ioProvider.socket.on("connect_error", onConnectError)
+
+      setProvider(ioProvider)
+
+      return () => {
+        ioProvider.socket.off("connect", onConnect)
+        ioProvider.socket.off("disconnect", onDisconnect)
+        ioProvider.socket.off("connect_error", onConnectError)
+        ioProvider.disconnect()
+        ioProvider.destroy()
+        setProvider(null)
+        setIsSynced(false)
+        setConnectionStatus("disconnected")
+      }
+    }
+  }, [userName, roomCode, ydoc, yfilesMap])
+
+  // Automatically select the first file when files load and none is selected
+  useEffect(() => {
+    if (files.length > 0 && !activeFileId) {
+      const firstId = files[0].id
+      setOpenFileIds([firstId])
+      setActiveFileId(firstId)
+    }
+  }, [files, activeFileId])
+
+  // Share user details and activeFileId via presence awareness
+  useEffect(() => {
+    if (provider) {
+      provider.awareness.setLocalStateField("user", {
+        userName,
+        color: localUserColor,
+        activeFileId: activeFileId || null
+      })
+    }
+  }, [provider, userName, localUserColor, activeFileId])
+
+  // Handle collaborative cursor line highlights and selection tracking
+  useEffect(() => {
+    if (!provider || !activeFileId || !editor || !monaco) return
+
+    const handleAwarenessChange = () => {
+      const model = editor.getModel()
+      if (!model) return
+
+      const states = provider.awareness.getStates()
+      const newDecorations = []
+      let css = ""
+
+      states.forEach((state, clientID) => {
+        if (
+          clientID !== ydoc.clientID &&
+          state.user &&
+          state.user.activeFileId === activeFileId
+        ) {
+          const color = state.user.color || "#3b82f6"
+          const name = state.user.userName || "Collaborator"
+
+          if (state.selection && state.selection.head) {
+            const headAbs = Y.createAbsolutePositionFromRelativePosition(state.selection.head, ydoc)
+            const activeFileMap = yfilesMap.get(activeFileId)
+            const activeYText = activeFileMap?.get("content")
+
+            if (headAbs && headAbs.type === activeYText) {
+              const pos = model.getPositionAt(headAbs.index)
+
+              css += `
+                .collaborator-line-${clientID} {
+                  background-color: ${color}09 !important;
+                }
+                .collaborator-gutter-${clientID} {
+                  border-left: 3px solid ${color} !important;
+                  margin-left: 4px;
+                }
+              `
+
+              newDecorations.push({
+                range: new monaco.Range(pos.lineNumber, 1, pos.lineNumber, 1),
+                options: {
+                  isWholeLine: true,
+                  className: `collaborator-line-${clientID}`,
+                  lineDecorationsClassName: `collaborator-gutter-${clientID}`,
+                  hoverMessage: { value: `${name} is typing on this line` }
+                }
+              })
+            }
+          }
+        }
+      })
+
+      let styleEl = document.getElementById("y-monaco-dynamic-styles")
+      if (!styleEl) {
+        styleEl = document.createElement("style")
+        styleEl.id = "y-monaco-dynamic-styles"
+        document.head.appendChild(styleEl)
+      }
+      styleEl.innerHTML = css
+
+      remoteDecorationsRef.current = editor.deltaDecorations(
+        remoteDecorationsRef.current,
+        newDecorations
+      )
+    }
+
+    provider.awareness.on("change", handleAwarenessChange)
+    handleAwarenessChange()
+
+    return () => {
+      provider.awareness.off("change", handleAwarenessChange)
+      const styleEl = document.getElementById("y-monaco-dynamic-styles")
+      if (styleEl) styleEl.remove()
+
+      if (editor && remoteDecorationsRef.current.length > 0) {
+        editor.deltaDecorations(remoteDecorationsRef.current, [])
+        remoteDecorationsRef.current = []
+      }
+    }
+  }, [provider, activeFileId, yfilesMap, ydoc, editor, monaco])
+
+  // Monaco binding management on active tab switch
+  useEffect(() => {
+    if (!editor || !monaco || !activeFileId || !provider) return
+
+    if (bindingRef.current) {
+      bindingRef.current.destroy()
+      bindingRef.current = null
+    }
+
+    const fileMapVal = yfilesMap.get(activeFileId)
+    if (!fileMapVal) return
+
+    const ytext = fileMapVal.get("content")
+    const fileName = fileMapVal.get("name")
+    const fileLang = fileMapVal.get("language")
+
+    const modelUri = monaco.Uri.file(`${roomCode}_${activeFileId}_${fileName}`)
+    let model = monaco.editor.getModel(modelUri)
+
+    if (!model) {
+      model = monaco.editor.createModel(ytext.toString(), fileLang, modelUri)
+    } else {
+      monaco.editor.setModelLanguage(model, fileLang)
+    }
+
+    editor.setModel(model)
+
+    const binding = new MonacoBinding(
+      ytext,
+      model,
+      new Set([editor]),
+      null
+    )
+    bindingRef.current = binding
+
+    const cursorListener = editor.onDidChangeCursorSelection(() => {
+      const sel = editor.getSelection()
+      if (sel) {
+        let anchor = model.getOffsetAt(sel.getStartPosition())
+        let head = model.getOffsetAt(sel.getEndPosition())
+
+        provider.awareness.setLocalStateField("selection", {
+          anchor: Y.createRelativePositionFromTypeIndex(ytext, anchor),
+          head: Y.createRelativePositionFromTypeIndex(ytext, head)
+        })
+      }
+    })
+
+    return () => {
+      if (bindingRef.current) {
+        bindingRef.current.destroy()
+        bindingRef.current = null
+      }
+      cursorListener.dispose()
+
+      if (editor && remoteDecorationsRef.current.length > 0) {
+        editor.deltaDecorations(remoteDecorationsRef.current, [])
+        remoteDecorationsRef.current = []
+      }
+    }
+  }, [activeFileId, provider, editor, monaco, roomCode, yfilesMap])
+
+  // Handle joining room
+  const handleJoin = async (e) => {
+    e.preventDefault()
+    setJoinError("")
+
+    if (!lobbyName.trim()) {
+      setJoinError("Username is required.")
+      return
+    }
+
+    let targetRoom = lobbyRoom.trim().toUpperCase()
+    if (!targetRoom) {
+      setJoinError("Room code is required.")
+      return
+    }
+
+    setIsCheckingRoom(true)
+    try {
+      const response = await fetch(`${API_URL}/api/room-status/${targetRoom}`)
+      const data = await response.json()
+
+      if (data.success) {
+        setMaxRoomSize(data.maxRoomSize || 2)
+        if (data.isFull) {
+          setJoinError(`This room is full (maximum ${data.maxRoomSize || 2} participants allowed).`)
+        } else {
+          localStorage.setItem("syncide_username", lobbyName.trim())
+          setUserName(lobbyName.trim())
+          setRoomCode(targetRoom)
+          window.history.pushState({}, "", `?room=${targetRoom}`)
+        }
+      } else {
+        setJoinError(data.error || "Failed to check room status.")
+      }
+    } catch (err) {
+      console.error(err)
+      setJoinError("Could not connect to server. Ensure backend is running.")
+    } finally {
+      setIsCheckingRoom(false)
+    }
+  }
+
+
+  // Handle room log out
+  const handleLeave = () => {
+    if (bindingRef.current) {
+      bindingRef.current.destroy()
+      bindingRef.current = null
+    }
+    if (monaco) {
+      files.forEach((file) => {
+        const modelUri = monaco.Uri.file(`${roomCode}_${file.id}_${file.name}`)
+        const model = monaco.editor.getModel(modelUri)
+        if (model) {
+          model.dispose()
+        }
+      })
+    }
+    setUserName("")
+    setRoomCode("")
+    setLobbyRoom("")
+    setOpenFileIds([])
+    setActiveFileId(null)
+    setFiles([])
+    window.history.pushState({}, "", window.location.pathname)
+  }
+
+  // Create new file
+  const handleAddFile = (e) => {
+    e.preventDefault()
+    setNewFileError("")
+    const name = newFileName.trim()
+
+    if (!name) {
+      setNewFileError("File name is required.")
+      return
+    }
+    if (files.some((f) => f.name.toLowerCase() === name.toLowerCase())) {
+      setNewFileError("A file with this name already exists.")
+      return
+    }
+
+    const fileId = "file_" + Date.now()
+    const detectedLang = getLanguageFromExtension(name)
+
+    const newFile = new Y.Map()
+    newFile.set("id", fileId)
+    newFile.set("name", name)
+    newFile.set("language", detectedLang)
+    newFile.set("content", new Y.Text(`// File: ${name}\n// Happy coding!\n`))
+
+    yfilesMap.set(fileId, newFile)
+
+    setOpenFileIds((prev) => [...prev, fileId])
+    setActiveFileId(fileId)
+
+    setNewFileName("")
+    setIsAddingFile(false)
+  }
+
+  // Delete file trigger
+  const handleDeleteFile = (fileId, e) => {
+    e.stopPropagation()
+    if (files.length <= 1) {
+      setAlertModalState({
+        isOpen: true,
+        message: "At least one file must remain in the room."
+      })
+      return
+    }
+
+    const file = files.find((f) => f.id === fileId)
+    if (file) {
+      setDeleteConfirmState({
+        isOpen: true,
+        fileId: fileId,
+        fileName: file.name
+      })
+    }
+  }
+
+  // Execute custom file deletion
+  const confirmDeleteFile = () => {
+    const fileId = deleteConfirmState.fileId
+    if (fileId) {
+      if (monaco) {
+        const modelUri = monaco.Uri.file(`${roomCode}_${fileId}_${deleteConfirmState.fileName}`)
+        const existingModel = monaco.editor.getModel(modelUri)
+        if (existingModel) {
+          existingModel.dispose()
+        }
+      }
+      yfilesMap.delete(fileId)
+
+      const nextTabs = openFileIds.filter((id) => id !== fileId)
+      setOpenFileIds(nextTabs)
+
+      if (activeFileId === fileId) {
+        setActiveFileId(nextTabs[0] || files.find((f) => f.id !== fileId)?.id || null)
+      }
+    }
+    setDeleteConfirmState({ isOpen: false, fileId: null, fileName: "" })
+  }
+
+  // Trigger file renaming mode
+  const startRename = (file, e) => {
+    e.stopPropagation()
+    setEditingFileId(file.id)
+    setEditingFileName(file.name)
+  }
+
+  // Submit file rename
+  const handleRename = (fileId) => {
+    const trimmed = editingFileName.trim()
+    if (!trimmed) {
+      setEditingFileId(null)
+      return
+    }
+
+    if (files.some((f) => f.id !== fileId && f.name.toLowerCase() === trimmed.toLowerCase())) {
+      setAlertModalState({
+        isOpen: true,
+        message: "A file with this name already exists."
+      })
+      return
+    }
+
+    const fileMapVal = yfilesMap.get(fileId)
+    if (fileMapVal) {
+      const oldName = fileMapVal.get("name")
+      if (oldName !== trimmed) {
+        if (monaco) {
+          const oldModelUri = monaco.Uri.file(`${roomCode}_${fileId}_${oldName}`)
+          const oldModel = monaco.editor.getModel(oldModelUri)
+          if (oldModel) {
+            oldModel.dispose()
+          }
+        }
+        fileMapVal.set("name", trimmed)
+        const newLang = getLanguageFromExtension(trimmed)
+        fileMapVal.set("language", newLang)
+      }
+    }
+
+    setEditingFileId(null)
+  }
+
+  // Change language manual dropdown select
+  const handleLanguageChange = (lang) => {
+    if (!activeFileId) return
+    const fileMapVal = yfilesMap.get(activeFileId)
+    if (fileMapVal) {
+      fileMapVal.set("language", lang)
+    }
+    setShowLangDropdown(false)
+  }
+
+  // Close a file tab
+  const handleCloseTab = (fileId, e) => {
+    e.stopPropagation()
+    const nextTabs = openFileIds.filter((id) => id !== fileId)
+    setOpenFileIds(nextTabs)
+
+    if (activeFileId === fileId) {
+      setActiveFileId(nextTabs[nextTabs.length - 1] || nextTabs[0] || null)
+    }
+
+    // Dispose of the closed file's Monaco model to prevent memory leaks
+    if (monaco) {
+      const file = files.find((f) => f.id === fileId)
+      if (file) {
+        const modelUri = monaco.Uri.file(`${roomCode}_${fileId}_${file.name}`)
+        const existingModel = monaco.editor.getModel(modelUri)
+        if (existingModel) {
+          existingModel.dispose()
+        }
+      }
+    }
+  }
+
+
+  // Copy direct invite link to clipboard
+  const handleCopyLink = () => {
+
+    const inviteUrl = `${window.location.origin}${window.location.pathname}?room=${roomCode}`
+    navigator.clipboard.writeText(inviteUrl)
+    setCopiedLink(true)
+    setTimeout(() => setCopiedLink(false), 2000)
+  }
+
+  // Copy Room Code to clipboard
+  const handleCopyRoomCode = () => {
+    navigator.clipboard.writeText(roomCode)
+    setCopiedRoom(true)
+    setTimeout(() => setCopiedRoom(false), 2000)
+  }
+
+  // Editor mount callback
+  const handleEditorMount = (editorInstance, monacoInstance) => {
+    setEditor(editorInstance)
+    setMonaco(monacoInstance)
+  }
+
+  // Cleanup all Monaco models on unmount
+  useEffect(() => {
+    return () => {
+      if (monaco) {
+        monaco.editor.getModels().forEach((model) => {
+          model.dispose()
+        })
+      }
+    }
+  }, [monaco])
+
+
+  const activeFile = useMemo(() => {
+    return files.find((f) => f.id === activeFileId)
+  }, [files, activeFileId])
+
+  const value = {
+    userName,
+    setUserName,
+    roomCode,
+    setRoomCode,
+    lobbyName,
+    setLobbyName,
+    lobbyRoom,
+    setLobbyRoom,
+    joinError,
+    setJoinError,
+    isCheckingRoom,
+    setIsCheckingRoom,
+    copiedLink,
+    copiedRoom,
+    users,
+    files,
+    openFileIds,
+    setOpenFileIds,
+    activeFileId,
+    setActiveFileId,
+    activeFile,
+    isSynced,
+    isAddingFile,
+    setIsAddingFile,
+    newFileName,
+    setNewFileName,
+    newFileError,
+    setNewFileError,
+    editingFileId,
+    setEditingFileId,
+    editingFileName,
+    setEditingFileName,
+    showLangDropdown,
+    setShowLangDropdown,
+    sidebarOpen,
+    setSidebarOpen,
+    theme,
+    setTheme,
+    deleteConfirmState,
+    setDeleteConfirmState,
+    alertModalState,
+    setAlertModalState,
+    localUserColor,
+    maxRoomSize,
+    connectionStatus,
+    handleJoin,
+
+
+    handleLeave,
+    handleAddFile,
+    handleDeleteFile,
+    confirmDeleteFile,
+    startRename,
+    handleRename,
+    handleLanguageChange,
+    handleCloseTab,
+    handleCopyLink,
+    handleCopyRoomCode,
+    handleEditorMount,
+    generateRoomCode
+  }
+
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>
+}
