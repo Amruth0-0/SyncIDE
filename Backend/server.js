@@ -108,11 +108,9 @@ ySocketIO.persistence = {
       const updates = getRoomUpdates(roomCode)
       if (updates.length > 0) {
         console.log(`[persistence] Replaying ${updates.length} updates from DB for room: ${roomCode}`)
-        ydoc.transact(() => {
-          for (const update of updates) {
-            Y.applyUpdate(ydoc, update)
-          }
-        })
+        for (const update of updates) {
+          Y.applyUpdate(ydoc, update)
+        }
       } else {
         console.log(`[persistence] Room ${roomCode} has no prior updates in DB.`)
       }
