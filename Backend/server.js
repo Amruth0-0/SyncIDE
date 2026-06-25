@@ -2,6 +2,16 @@ import express from "express"
 import { createServer } from "http"
 import { Server } from "socket.io"
 import { YSocketIO } from "y-socket.io/dist/server"
+import * as Y from "yjs"
+import {
+  getOrCreateRoom,
+  getRoomUpdates,
+  saveRoomUpdate,
+  mergeRoomUpdates,
+  deleteRoomData,
+  getRoomCount,
+  purgeInactiveRooms
+} from "./db.js"
 
 const app = express()
 app.use(express.static("public"))
@@ -86,7 +96,59 @@ const ySocketIO = new YSocketIO(io, {
     return true
   }
 })
+
+// Configure Custom SQLite-based Yjs Persistence
+ySocketIO.persistence = {
+  bindState: async (roomCode, ydoc) => {
+    console.log(`[persistence] Binding SQLite storage for room: ${roomCode}`)
+    try {
+      // 1. Create or load room record in DB
+      getOrCreateRoom(roomCode)
+      // 2. Fetch and apply all stored updates to reconstruct document
+      const updates = getRoomUpdates(roomCode)
+      if (updates.length > 0) {
+        console.log(`[persistence] Replaying ${updates.length} updates from DB for room: ${roomCode}`)
+        for (const update of updates) {
+          Y.applyUpdate(ydoc, update)
+        }
+      } else {
+        console.log(`[persistence] Room ${roomCode} has no prior updates in DB.`)
+      }
+    } catch (err) {
+      console.error(`[persistence] Error loading room state from database for ${roomCode}:`, err)
+    }
+
+    // 3. Register real-time update listener to save every new update
+    ydoc.on("update", (update) => {
+      try {
+        saveRoomUpdate(roomCode, update)
+      } catch (err) {
+        console.error(`[persistence] Error saving real-time update to database for ${roomCode}:`, err)
+      }
+    })
+  },
+  writeState: async (roomCode, ydoc) => {
+    // Optimization: When a room closes (all sockets disconnect), merge all
+    // historical updates into a single snapshot update.
+    try {
+      console.log(`[persistence] Merging and compacting database records for room: ${roomCode}`)
+      const mergedUpdate = Y.encodeStateAsUpdate(ydoc)
+      mergeRoomUpdates(roomCode, mergedUpdate)
+    } catch (err) {
+      console.error(`[persistence] Error compacting database updates for room ${roomCode}:`, err)
+    }
+  }
+}
+
 ySocketIO.initialize()
+
+// Load and report existing rooms count on startup
+try {
+  const existingCount = getRoomCount()
+  console.log(`[startup] SQLite database initialized. Found ${existingCount} persistent rooms in storage.`)
+} catch (err) {
+  console.error("[startup] Failed to query existing rooms count:", err)
+}
 
 app.get("/health", (req, res) => {
   res.status(200).json({
@@ -115,6 +177,74 @@ app.get("/api/room-status/:roomCode", statusRateLimiter, (req, res) => {
     success: true,
   })
 })
+
+// REST endpoint to delete all records associated with a room
+app.delete("/api/rooms/:roomCode", async (req, res) => {
+  const { roomCode } = req.params
+  if (!isValidRoomCode(roomCode)) {
+    return res.status(400).json({
+      success: false,
+      error: "Invalid room code format. Must be 1-10 alphanumeric characters."
+    })
+  }
+
+  const normalizedCode = roomCode.toUpperCase()
+  console.log(`[api] Received request to delete room data for: ${normalizedCode}`)
+
+  try {
+    // 1. Destroy and unload in-memory document if active (this will force-disconnect active clients)
+    const activeDoc = ySocketIO.documents.get(normalizedCode)
+    if (activeDoc) {
+      console.log(`[api] Unloading in-memory document for room: ${normalizedCode}`)
+      await activeDoc.destroy()
+    }
+
+    // 2. Delete all room data from the database
+    const wasDeleted = deleteRoomData(normalizedCode)
+
+    if (wasDeleted) {
+      return res.status(200).json({
+        success: true,
+        message: `Successfully deleted all data for room ${normalizedCode}.`
+      })
+    } else {
+      return res.status(404).json({
+        success: false,
+        error: `Room ${normalizedCode} was not found in the persistent store.`
+      })
+    }
+  } catch (err) {
+    console.error(`[api] Failed to delete room ${normalizedCode}:`, err)
+    return res.status(500).json({
+      success: false,
+      error: "Internal server error during room deletion."
+    })
+  }
+})
+
+// Automatically purge rooms inactive for 30 days
+// Run once on startup, then daily
+try {
+  const purgedCount = purgeInactiveRooms(30)
+  if (purgedCount > 0) {
+    console.log(`[startup-cleanup] Purged ${purgedCount} inactive rooms on server startup.`)
+  }
+} catch (err) {
+  console.error("[startup-cleanup] Failed to run startup inactive room purge:", err)
+}
+
+const PURGE_INTERVAL_MS = 24 * 60 * 60 * 1000 // 24 hours
+setInterval(() => {
+  try {
+    console.log("[cron] Running scheduled cleanup of inactive rooms...")
+    const purgedCount = purgeInactiveRooms(30)
+    if (purgedCount > 0) {
+      console.log(`[cron] Successfully purged ${purgedCount} inactive rooms.`)
+    }
+  } catch (err) {
+    console.error("[cron] Failed to run scheduled inactive room purge:", err)
+  }
+}, PURGE_INTERVAL_MS)
 
 httpServer.listen(PORT, () => {
   console.log(`Server Running at Port ${PORT}`)

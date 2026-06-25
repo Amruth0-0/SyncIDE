@@ -91,8 +91,11 @@ export function AppProvider({ children }) {
     message: ""
   })
 
-  // Singleton shared Yjs Doc
-  const ydoc = useMemo(() => new Y.Doc(), [])
+  // Track room session to recreate clean Y.Doc instances upon leaving
+  const [sessionKey, setSessionKey] = useState(0)
+
+  // Singleton shared Yjs Doc (recreated per session)
+  const ydoc = useMemo(() => new Y.Doc(), [sessionKey])
   const yfilesMap = useMemo(() => ydoc.getMap("files"), [ydoc])
 
   // Get user details
@@ -173,26 +176,35 @@ export function AppProvider({ children }) {
 
       ioProvider.socket.on("connect_error", (error) => {
         console.error("Socket connection error:", error)
-        setJoinError("Connection rejected: Room is full (maximum 2 participants).")
-        setUserName("")
-        localStorage.removeItem("syncide_username")
-        ioProvider.disconnect()
+        if (error.message === "Unauthorized") {
+          setJoinError("Connection rejected: Room is full (maximum 2 participants).")
+          setUserName("")
+          localStorage.removeItem("syncide_username")
+          ioProvider.disconnect()
+        } else {
+          setJoinError("Connection lost. Trying to reconnect to server...")
+        }
       })
 
       ioProvider.on("sync", (synced) => {
         setIsSynced(synced)
-        if (synced && yfilesMap.size === 0) {
-          ydoc.transact(() => {
+        if (synced) {
+          // Delay checking for empty room to allow server updates to load first
+          setTimeout(() => {
             if (yfilesMap.size === 0) {
-              const fileId = "initial_file_" + Date.now()
-              const newFile = new Y.Map()
-              newFile.set("id", fileId)
-              newFile.set("name", "main.js")
-              newFile.set("language", "javascript")
-              newFile.set("content", new Y.Text("// Welcome to SyncIDE!\n// Type your collaborative code here.\n\nconsole.log('Hello Pair Programmers!');\n"))
-              yfilesMap.set(fileId, newFile)
+              ydoc.transact(() => {
+                if (yfilesMap.size === 0) {
+                  const fileId = "initial_file_" + Date.now()
+                  const newFile = new Y.Map()
+                  newFile.set("id", fileId)
+                  newFile.set("name", "main.js")
+                  newFile.set("language", "javascript")
+                  newFile.set("content", new Y.Text("// Welcome to SyncIDE!\n// Type your collaborative code here.\n\nconsole.log('Hello Pair Programmers!');\n"))
+                  yfilesMap.set(fileId, newFile)
+                }
+              })
             }
-          })
+          }, 200)
         }
       })
 
@@ -444,6 +456,8 @@ export function AppProvider({ children }) {
         }
       })
     }
+    ydoc.destroy()
+    setSessionKey((prev) => prev + 1)
     setUserName("")
     setRoomCode("")
     setLobbyRoom("")
