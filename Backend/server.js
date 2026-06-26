@@ -144,27 +144,32 @@ ySocketIO.persistence = {
 ySocketIO.initialize()
 
 // Setup dynamic namespace socket listener to capture custom run code events
-io.of(/^\/yjs\|.+$/).on("connection", (socket) => {
-  console.log(`[socket] User connected to room channel: ${socket.nsp.name}`)
+ySocketIO.nsp.on("connection", (socket) => {
+  // Extract the room code from the namespace name (e.g. "/yjs|ABC123" -> "ABC123")
+  const roomCode = socket.nsp.name.replace(/^\/yjs\|/, "")
+  console.log(`[exec-socket] User ${socket.id} connected to room: ${roomCode}`)
 
   socket.on("execute", async ({ code, language }) => {
-    console.log(`[socket] Received execute request for language ${language} in room ${socket.nsp.name}`)
-    // Broadcast execution started to lock the run buttons
-    socket.nsp.emit("execution-started")
+    console.log(`[exec-socket] Execute request in room ${roomCode} (lang: ${language})`)
+    // Resolve the specific child namespace for this room to broadcast to all its clients
+    const roomNsp = io.of(`/yjs|${roomCode}`)
+
+    // Broadcast execution started to lock the run buttons for all collaborators
+    roomNsp.emit("execution-started")
 
     try {
       await runCode(code, language, (output) => {
-        // Stream output in real-time
-        socket.nsp.emit("execution-output", output)
+        // Stream output in real-time to all collaborators
+        roomNsp.emit("execution-output", output)
       })
     } catch (err) {
-      socket.nsp.emit("execution-output", {
+      roomNsp.emit("execution-output", {
         type: "stderr",
         text: `Sandbox execution failed: ${err.message}\n`
       })
     } finally {
-      // Re-enable execution button
-      socket.nsp.emit("execution-finished")
+      // Re-enable execution button for all collaborators
+      roomNsp.emit("execution-finished")
     }
   })
 })

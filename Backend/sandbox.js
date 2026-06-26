@@ -58,25 +58,25 @@ export async function runCode(code, language, onOutput) {
         log: function(...args) {
           if (outputCallback) {
             const text = args.map(formatArg).join(' ') + '\\n';
-            outputCallback.applyDoubleUndefined(undefined, ['stdout', text]);
+            outputCallback.apply(undefined, ['stdout', text]);
           }
         },
         error: function(...args) {
           if (outputCallback) {
             const text = args.map(formatArg).join(' ') + '\\n';
-            outputCallback.applyDoubleUndefined(undefined, ['stderr', text]);
+            outputCallback.apply(undefined, ['stderr', text]);
           }
         },
         warn: function(...args) {
           if (outputCallback) {
             const text = args.map(formatArg).join(' ') + '\\n';
-            outputCallback.applyDoubleUndefined(undefined, ['stderr', 'Warning: ' + text]);
+            outputCallback.apply(undefined, ['stderr', 'Warning: ' + text]);
           }
         },
         info: function(...args) {
           if (outputCallback) {
             const text = args.map(formatArg).join(' ') + '\\n';
-            outputCallback.applyDoubleUndefined(undefined, ['stdout', text]);
+            outputCallback.apply(undefined, ['stdout', text]);
           }
         }
       };

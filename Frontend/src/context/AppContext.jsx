@@ -665,13 +665,21 @@ export function AppProvider({ children }) {
 
   // Trigger code execution on the server
   const executeCode = () => {
-    if (!provider || !activeFile) return
+    console.log("[executeCode] Triggered", { hasProvider: !!provider, activeFile })
+    if (!provider || !activeFile) {
+      console.warn("[executeCode] Cannot execute: missing provider or activeFile")
+      return
+    }
     const fileMapVal = yfilesMap.get(activeFileId)
-    if (!fileMapVal) return
+    if (!fileMapVal) {
+      console.warn("[executeCode] Cannot execute: file map value not found for activeFileId", activeFileId)
+      return
+    }
     const ytext = fileMapVal.get("content")
     const code = ytext.toString()
     const language = activeFile.language
 
+    console.log("[executeCode] Emitting 'execute' with payload:", { codeLength: code.length, language })
     // Clear previous output before execution starts
     setExecutionOutput([])
     provider.socket.emit("execute", { code, language })
