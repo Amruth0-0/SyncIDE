@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react"
 import { Editor } from "@monaco-editor/react"
 import { Folder } from "lucide-react"
 
@@ -8,8 +9,67 @@ function EditorContainer() {
     activeFileId,
     setIsAddingFile,
     handleEditorMount,
-    theme
+    theme,
+    lineComments,
+    addLineComment
   } = useAppContext()
+
+  const editorRef = useRef(null)
+  const monacoRef = useRef(null)
+  const commentDecorationsRef = useRef([])
+  const activeFileIdRef = useRef(activeFileId)
+
+  // Keep activeFileId ref in sync for use inside Monaco callbacks
+  useEffect(() => {
+    activeFileIdRef.current = activeFileId
+  }, [activeFileId])
+
+  const onMount = (editor, monaco) => {
+    editorRef.current = editor
+    monacoRef.current = monaco
+    handleEditorMount(editor, monaco)
+
+    // Right-click context menu: "Add Comment to Line"
+    editor.addAction({
+      id: "add-line-comment",
+      label: "💬 Add Comment to Line",
+      contextmenuGroupId: "1_modification",
+      contextmenuOrder: 1.5,
+      run: (ed) => {
+        const position = ed.getPosition()
+        if (!position || !activeFileIdRef.current) return
+        const text = prompt(`Add comment for line ${position.lineNumber}:`)
+        if (text && text.trim()) {
+          addLineComment(activeFileIdRef.current, position.lineNumber, text)
+        }
+      }
+    })
+  }
+
+  // Render gutter decorations for comments on the active file
+  useEffect(() => {
+    const editor = editorRef.current
+    const monaco = monacoRef.current
+    if (!editor || !monaco || !activeFileId) return
+
+    const fileComments = lineComments.filter((c) => c.fileId === activeFileId)
+
+    const newDecorations = fileComments.map((comment) => ({
+      range: new monaco.Range(comment.lineNumber, 1, comment.lineNumber, 1),
+      options: {
+        isWholeLine: false,
+        glyphMarginClassName: comment.resolved ? "comment-glyph-resolved" : "comment-glyph-active",
+        glyphMarginHoverMessage: {
+          value: `**${comment.author}** — ${comment.text}${comment.resolved ? " *(Resolved)*" : ""}`
+        }
+      }
+    }))
+
+    commentDecorationsRef.current = editor.deltaDecorations(
+      commentDecorationsRef.current,
+      newDecorations
+    )
+  }, [lineComments, activeFileId])
 
   return (
     <div className="flex-1 w-full bg-bg-primary relative min-h-0">
@@ -28,8 +88,9 @@ function EditorContainer() {
             renderLineHighlight: "all",
             tabSize: 2,
             scrollBeyondLastLine: false,
+            glyphMargin: true,
           }}
-          onMount={handleEditorMount}
+          onMount={onMount}
         />
       ) : (
         <div className="h-full w-full flex flex-col items-center justify-center text-text-muted gap-3">
