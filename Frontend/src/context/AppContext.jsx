@@ -73,6 +73,10 @@ export function AppProvider({ children }) {
   // Theme state
   const [theme, setTheme] = useState(() => localStorage.getItem("syncide_theme") || "dark")
 
+  // Code Execution states
+  const [executionOutput, setExecutionOutput] = useState([])
+  const [isExecuting, setIsExecuting] = useState(false)
+
   useEffect(() => {
     localStorage.setItem("syncide_theme", theme)
     const root = document.documentElement
@@ -215,9 +219,22 @@ export function AppProvider({ children }) {
       const onDisconnect = () => setConnectionStatus("disconnected")
       const onConnectError = () => setConnectionStatus("disconnected")
 
+      const handleExecutionStarted = () => {
+        setIsExecuting(true)
+      }
+      const handleExecutionOutput = (output) => {
+        setExecutionOutput((prev) => [...prev, output])
+      }
+      const handleExecutionFinished = () => {
+        setIsExecuting(false)
+      }
+
       ioProvider.socket.on("connect", onConnect)
       ioProvider.socket.on("disconnect", onDisconnect)
       ioProvider.socket.on("connect_error", onConnectError)
+      ioProvider.socket.on("execution-started", handleExecutionStarted)
+      ioProvider.socket.on("execution-output", handleExecutionOutput)
+      ioProvider.socket.on("execution-finished", handleExecutionFinished)
 
       setProvider(ioProvider)
 
@@ -225,6 +242,9 @@ export function AppProvider({ children }) {
         ioProvider.socket.off("connect", onConnect)
         ioProvider.socket.off("disconnect", onDisconnect)
         ioProvider.socket.off("connect_error", onConnectError)
+        ioProvider.socket.off("execution-started", handleExecutionStarted)
+        ioProvider.socket.off("execution-output", handleExecutionOutput)
+        ioProvider.socket.off("execution-finished", handleExecutionFinished)
         ioProvider.disconnect()
         ioProvider.destroy()
         setProvider(null)
@@ -643,6 +663,33 @@ export function AppProvider({ children }) {
     setMonaco(monacoInstance)
   }
 
+  // Trigger code execution on the server
+  const executeCode = () => {
+    console.log("[executeCode] Triggered", { hasProvider: !!provider, activeFile })
+    if (!provider || !activeFile) {
+      console.warn("[executeCode] Cannot execute: missing provider or activeFile")
+      return
+    }
+    const fileMapVal = yfilesMap.get(activeFileId)
+    if (!fileMapVal) {
+      console.warn("[executeCode] Cannot execute: file map value not found for activeFileId", activeFileId)
+      return
+    }
+    const ytext = fileMapVal.get("content")
+    const code = ytext.toString()
+    const language = activeFile.language
+
+    console.log("[executeCode] Emitting 'execute' with payload:", { codeLength: code.length, language })
+    // Clear previous output before execution starts
+    setExecutionOutput([])
+    provider.socket.emit("execute", { code, language })
+  }
+
+  // Clear execution output
+  const clearOutput = () => {
+    setExecutionOutput([])
+  }
+
   // Cleanup all Monaco models on unmount
   useEffect(() => {
     return () => {
@@ -719,7 +766,11 @@ export function AppProvider({ children }) {
     handleCopyLink,
     handleCopyRoomCode,
     handleEditorMount,
-    generateRoomCode
+    generateRoomCode,
+    executionOutput,
+    isExecuting,
+    executeCode,
+    clearOutput
   }
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>

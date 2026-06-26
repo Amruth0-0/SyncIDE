@@ -7,6 +7,7 @@ import LeftSidebar from "../components/LeftSidebar"
 import TopToolbar from "../components/TopToolbar"
 import EditorContainer from "../components/EditorContainer"
 import CustomModals from "../components/CustomModals"
+import OutputConsole from "../components/OutputConsole"
 
 function App() {
   const {
@@ -53,6 +54,9 @@ function App() {
 
         {/* B. MONACO EDITOR CONTAINER */}
         <EditorContainer />
+
+        {/* C. STREAMING OUTPUT CONSOLE */}
+        <OutputConsole />
       </section>
 
       {/* MODALS */}
