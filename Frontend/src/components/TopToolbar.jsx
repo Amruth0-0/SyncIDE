@@ -8,7 +8,8 @@ import {
   Moon,
   PanelLeft,
   Play,
-  Loader2
+  Loader2,
+  MessageSquare
 } from "lucide-react"
 import { getLanguageFromExtension, SUPPORTED_LANGUAGES } from "../utils/languageUtils"
 
@@ -32,7 +33,10 @@ function TopToolbar() {
     sidebarOpen,
     setSidebarOpen,
     isExecuting,
-    executeCode
+    executeCode,
+    chatOpen,
+    setChatOpen,
+    unreadCount
   } = useAppContext()
 
   return (
@@ -137,6 +141,25 @@ function TopToolbar() {
         >
           <Share2 size={13} />
           {copiedLink ? "Copied!" : "Invite"}
+        </button>
+
+        {/* Chat Toggle Button */}
+        <button
+          onClick={() => setChatOpen(!chatOpen)}
+          className={`p-1.5 bg-bg-primary border rounded-lg text-text-secondary hover:text-text-primary transition-all cursor-pointer flex items-center justify-center relative ${
+            chatOpen ? "border-indigo-500 text-indigo-500 bg-indigo-500/5" : "border-border-primary"
+          }`}
+          title="Toggle Room Chat"
+        >
+          <MessageSquare size={13} />
+          {unreadCount > 0 && (
+            <span className="absolute -top-1 -right-1 flex h-3 w-3">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-3 w-3 bg-indigo-500 text-[8px] font-bold text-white items-center justify-center">
+                {unreadCount}
+              </span>
+            </span>
+          )}
         </button>
 
         {/* Theme Toggle Button */}
