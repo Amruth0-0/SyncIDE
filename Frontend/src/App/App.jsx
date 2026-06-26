@@ -8,6 +8,7 @@ import TopToolbar from "../components/TopToolbar"
 import EditorContainer from "../components/EditorContainer"
 import CustomModals from "../components/CustomModals"
 import OutputConsole from "../components/OutputConsole"
+import ChatPanel from "../components/ChatPanel"
 
 function App() {
   const {
@@ -59,6 +60,9 @@ function App() {
         <OutputConsole />
       </section>
 
+      {/* 3. RIGHT COLLAPSIBLE CHAT PANEL */}
+      <ChatPanel />
+
       {/* MODALS */}
       <CustomModals />
     </main>
@@ -66,3 +70,4 @@ function App() {
 }
 
 export default App
+

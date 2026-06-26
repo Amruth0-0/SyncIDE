@@ -70,12 +70,18 @@ export function AppProvider({ children }) {
     return true
   })
 
-  // Theme state
-  const [theme, setTheme] = useState(() => localStorage.getItem("syncide_theme") || "dark")
+  // Chat and line comments states
+  const [chatOpen, setChatOpen] = useState(false)
+  const [chatMessages, setChatMessages] = useState([])
+  const [lineComments, setLineComments] = useState([])
+  const [unreadCount, setUnreadCount] = useState(0)
 
   // Code Execution states
   const [executionOutput, setExecutionOutput] = useState([])
   const [isExecuting, setIsExecuting] = useState(false)
+
+  // Theme state
+  const [theme, setTheme] = useState(() => localStorage.getItem("syncide_theme") || "dark")
 
   useEffect(() => {
     localStorage.setItem("syncide_theme", theme)
@@ -101,6 +107,8 @@ export function AppProvider({ children }) {
   // Singleton shared Yjs Doc (recreated per session)
   const ydoc = useMemo(() => new Y.Doc(), [sessionKey])
   const yfilesMap = useMemo(() => ydoc.getMap("files"), [ydoc])
+  const ychatArray = useMemo(() => ydoc.getArray("chatMessages"), [ydoc])
+  const ycommentsMap = useMemo(() => ydoc.getMap("lineComments"), [ydoc])
 
   // Get user details
   const localUserColor = useMemo(() => {
@@ -156,6 +164,67 @@ export function AppProvider({ children }) {
       yfilesMap.unobserveDeep(updateFilesList)
     }
   }, [yfilesMap, userName, roomCode])
+
+  // Listen to shared chat messages in Y.Doc
+  useEffect(() => {
+    if (!userName || !roomCode) return
+
+    const updateChatList = () => {
+      const messages = ychatArray.toArray().map((map) => ({
+        id: map.get("id"),
+        sender: map.get("sender"),
+        senderColor: map.get("senderColor"),
+        text: map.get("text"),
+        timestamp: map.get("timestamp")
+      }))
+      setChatMessages(messages)
+    };
+
+    ychatArray.observeDeep(updateChatList)
+    updateChatList()
+
+    return () => {
+      ychatArray.unobserveDeep(updateChatList)
+    }
+  }, [ychatArray, userName, roomCode])
+
+  // Track unread messages count when chat panel is closed
+  useEffect(() => {
+    if (chatOpen) {
+      setUnreadCount(0)
+    } else if (chatMessages.length > 0) {
+      setUnreadCount((prev) => prev + 1)
+    }
+  }, [chatMessages, chatOpen])
+
+  // Listen to shared line comments in Y.Doc
+  useEffect(() => {
+    if (!userName || !roomCode) return
+
+    const updateComments = () => {
+      const commentsList = []
+      ycommentsMap.forEach((val, key) => {
+        commentsList.push({
+          id: key,
+          fileId: val.get("fileId"),
+          lineNumber: val.get("lineNumber"),
+          text: val.get("text"),
+          author: val.get("author"),
+          authorColor: val.get("authorColor"),
+          timestamp: val.get("timestamp"),
+          resolved: val.get("resolved")
+        })
+      })
+      setLineComments(commentsList)
+    }
+
+    ycommentsMap.observeDeep(updateComments)
+    updateComments()
+
+    return () => {
+      ycommentsMap.unobserveDeep(updateComments)
+    }
+  }, [ycommentsMap, userName, roomCode])
 
   // Handle Provider & Socket initialization
   useEffect(() => {
@@ -484,6 +553,10 @@ export function AppProvider({ children }) {
     setOpenFileIds([])
     setActiveFileId(null)
     setFiles([])
+    setChatMessages([])
+    setLineComments([])
+    setChatOpen(false)
+    setUnreadCount(0)
     window.history.pushState({}, "", window.location.pathname)
   }
 
@@ -690,6 +763,50 @@ export function AppProvider({ children }) {
     setExecutionOutput([])
   }
 
+  // Send a chat message via Yjs
+  const sendChatMessage = (text) => {
+    if (!text.trim()) return
+    const msgMap = new Y.Map()
+    msgMap.set("id", `chat_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`)
+    msgMap.set("sender", userName)
+    msgMap.set("senderColor", localUserColor)
+    msgMap.set("text", text)
+    msgMap.set("timestamp", Date.now())
+    ychatArray.push([msgMap])
+  }
+
+  // Add line comment
+  const addLineComment = (fileId, lineNumber, text) => {
+    if (!text.trim()) return
+    const commentId = `comment_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
+    const commentMap = new Y.Map()
+    commentMap.set("id", commentId)
+    commentMap.set("fileId", fileId)
+    commentMap.set("lineNumber", lineNumber)
+    commentMap.set("text", text)
+    commentMap.set("author", userName)
+    commentMap.set("authorColor", localUserColor)
+    commentMap.set("timestamp", Date.now())
+    commentMap.set("resolved", false)
+    ycommentsMap.set(commentId, commentMap)
+  }
+
+  // Resolve comment
+  const resolveComment = (commentId) => {
+    const commentMap = ycommentsMap.get(commentId)
+    if (commentMap) {
+      commentMap.set("resolved", true)
+    }
+  }
+
+  // Delete comment
+  const deleteComment = (commentId) => {
+    const commentMap = ycommentsMap.get(commentId)
+    if (commentMap && commentMap.get("author") === userName) {
+      ycommentsMap.delete(commentId)
+    }
+  }
+
   // Cleanup all Monaco models on unmount
   useEffect(() => {
     return () => {
@@ -754,6 +871,16 @@ export function AppProvider({ children }) {
     connectionStatus,
     handleJoin,
 
+    // Chat / Comment states & methods
+    chatOpen,
+    setChatOpen,
+    chatMessages,
+    lineComments,
+    unreadCount,
+    sendChatMessage,
+    addLineComment,
+    resolveComment,
+    deleteComment,
 
     handleLeave,
     handleAddFile,
