@@ -9,7 +9,9 @@ import {
   LogOut,
   Users,
   FileCode,
-  FileText
+  FileText,
+  MessageSquare,
+  Clock
 } from "lucide-react"
 import { getLanguageFromExtension } from "../utils/languageUtils"
 
@@ -46,7 +48,10 @@ function LeftSidebar() {
     sidebarOpen,
     setSidebarOpen,
     maxRoomSize,
-    connectionStatus
+    connectionStatus,
+    lineComments,
+    resolveComment,
+    deleteComment
   } = useAppContext()
 
   return (
@@ -276,6 +281,91 @@ function LeftSidebar() {
                 </div>
               )
             })}
+          </div>
+        </div>
+
+        {/* Comments Panel */}
+        <div className="p-4 border-t border-border-primary flex flex-col min-h-0">
+          <div className="flex items-center justify-between mb-3 shrink-0">
+            <span className="text-xs font-semibold text-text-muted uppercase tracking-wider flex items-center gap-1">
+              <MessageSquare size={12} />
+              Comments
+            </span>
+            <span className="text-[10px] text-text-muted">
+              {lineComments.filter((c) => c.fileId === activeFileId).length} total
+            </span>
+          </div>
+
+          <div className="flex-1 overflow-y-auto space-y-2 max-h-48">
+            {lineComments.filter((c) => c.fileId === activeFileId).length === 0 ? (
+              <p className="text-[10px] text-text-muted italic text-center py-2">No comments on this file. Right-click a line to add one.</p>
+            ) : (
+              lineComments
+                .filter((c) => c.fileId === activeFileId)
+                .sort((a, b) => a.lineNumber - b.lineNumber)
+                .map((comment) => (
+                  <div
+                    key={comment.id}
+                    className={`p-2.5 rounded-lg border text-xs transition-all ${
+                      comment.resolved
+                        ? "bg-bg-primary/30 border-border-primary opacity-60"
+                        : "bg-bg-primary border-indigo-500/20"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-1">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: comment.authorColor }}
+                        />
+                        <span className="font-semibold text-text-primary truncate max-w-[80px]">
+                          {comment.author}
+                        </span>
+                        <span className="text-[10px] text-text-muted">L{comment.lineNumber}</span>
+                      </div>
+                      <span className="text-[10px] text-text-muted flex items-center gap-0.5">
+                        <Clock size={9} />
+                        {comment.timestamp
+                          ? (() => {
+                              const sec = Math.floor((Date.now() - comment.timestamp) / 1000)
+                              if (sec < 60) return "now"
+                              const min = Math.floor(sec / 60)
+                              if (min < 60) return `${min}m`
+                              const hr = Math.floor(min / 60)
+                              if (hr < 24) return `${hr}h`
+                              return new Date(comment.timestamp).toLocaleDateString()
+                            })()
+                          : ""}
+                      </span>
+                    </div>
+                    <p className={`text-text-secondary break-words leading-relaxed mb-1.5 ${comment.resolved ? "line-through" : ""}`}>
+                      {comment.text}
+                    </p>
+                    <div className="flex items-center gap-1.5">
+                      {!comment.resolved ? (
+                        <button
+                          onClick={() => resolveComment(comment.id)}
+                          className="flex items-center gap-1 px-2 py-0.5 bg-emerald-600/10 hover:bg-emerald-600 text-emerald-500 hover:text-white rounded text-[10px] font-semibold transition-all cursor-pointer"
+                        >
+                          <Check size={10} /> Resolve
+                        </button>
+                      ) : (
+                        <span className="text-emerald-500 text-[10px] font-semibold italic flex items-center gap-0.5">
+                          <Check size={10} /> Resolved
+                        </span>
+                      )}
+                      {comment.author === userName && (
+                        <button
+                          onClick={() => deleteComment(comment.id)}
+                          className="flex items-center gap-1 px-2 py-0.5 bg-rose-600/10 hover:bg-rose-600 text-rose-500 hover:text-white rounded text-[10px] font-semibold transition-all cursor-pointer ml-auto"
+                        >
+                          <Trash2 size={10} /> Delete
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))
+            )}
           </div>
         </div>
       </div>
