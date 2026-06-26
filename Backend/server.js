@@ -12,6 +12,7 @@ import {
   getRoomCount,
   purgeInactiveRooms
 } from "./db.js"
+import { runCode } from "./sandbox.js"
 
 const app = express()
 app.use(express.static("public"))
@@ -141,6 +142,32 @@ ySocketIO.persistence = {
 }
 
 ySocketIO.initialize()
+
+// Setup dynamic namespace socket listener to capture custom run code events
+io.of(/^\/yjs\|.+$/).on("connection", (socket) => {
+  console.log(`[socket] User connected to room channel: ${socket.nsp.name}`)
+
+  socket.on("execute", async ({ code, language }) => {
+    console.log(`[socket] Received execute request for language ${language} in room ${socket.nsp.name}`)
+    // Broadcast execution started to lock the run buttons
+    socket.nsp.emit("execution-started")
+
+    try {
+      await runCode(code, language, (output) => {
+        // Stream output in real-time
+        socket.nsp.emit("execution-output", output)
+      })
+    } catch (err) {
+      socket.nsp.emit("execution-output", {
+        type: "stderr",
+        text: `Sandbox execution failed: ${err.message}\n`
+      })
+    } finally {
+      // Re-enable execution button
+      socket.nsp.emit("execution-finished")
+    }
+  })
+})
 
 // Load and report existing rooms count on startup
 try {

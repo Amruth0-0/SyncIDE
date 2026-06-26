@@ -6,7 +6,9 @@ import {
   FileText,
   Sun,
   Moon,
-  PanelLeft
+  PanelLeft,
+  Play,
+  Loader2
 } from "lucide-react"
 import { getLanguageFromExtension, SUPPORTED_LANGUAGES } from "../utils/languageUtils"
 
@@ -28,7 +30,9 @@ function TopToolbar() {
     theme,
     setTheme,
     sidebarOpen,
-    setSidebarOpen
+    setSidebarOpen,
+    isExecuting,
+    executeCode
   } = useAppContext()
 
   return (
@@ -106,6 +110,25 @@ function TopToolbar() {
               </div>
             )}
           </div>
+        )}
+
+        {activeFile && (activeFile.language === "javascript" || activeFile.language === "typescript") && (
+          <button
+            onClick={executeCode}
+            disabled={isExecuting}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer shadow-md ${
+              isExecuting
+                ? "bg-tab-hover text-text-muted border border-border-primary cursor-not-allowed"
+                : "bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-600/10 hover:shadow-emerald-600/20"
+            }`}
+          >
+            {isExecuting ? (
+              <Loader2 size={13} className="animate-spin text-text-muted" />
+            ) : (
+              <Play size={13} className="fill-current" />
+            )}
+            {isExecuting ? "Running..." : "Run"}
+          </button>
         )}
 
         <button
