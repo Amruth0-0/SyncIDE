@@ -138,9 +138,9 @@ function ExportModal({
             style={{ border: "1px solid var(--border-primary)" }}
           >
             {/* Section header */}
-            <button
+            <div
               onClick={() => setFilesExpanded((p) => !p)}
-              className="w-full flex items-center justify-between px-3.5 py-2.5 transition-colors cursor-pointer"
+              className="w-full flex items-center justify-between px-3.5 py-2.5 transition-colors cursor-pointer select-none"
               style={{ background: "var(--bg-tertiary)" }}
             >
               <div className="flex items-center gap-2">
@@ -168,7 +168,7 @@ function ExportModal({
                 </button>
                 {filesExpanded ? <ChevronUp size={12} className="text-text-muted" /> : <ChevronDown size={12} className="text-text-muted" />}
               </div>
-            </button>
+            </div>
 
             {/* File list */}
             {filesExpanded && (

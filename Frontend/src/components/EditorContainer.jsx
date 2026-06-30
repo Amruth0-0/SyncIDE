@@ -19,6 +19,7 @@ function EditorContainer() {
   const commentDecorationsRef = useRef([])
   const activeFileIdRef = useRef(activeFileId)
 
+
   // Keep activeFileId ref in sync for use inside Monaco callbacks
   useEffect(() => {
     activeFileIdRef.current = activeFileId
@@ -50,7 +51,7 @@ function EditorContainer() {
   useEffect(() => {
     const editor = editorRef.current
     const monaco = monacoRef.current
-    if (!editor || !monaco || !activeFileId) return
+    if (!editor || !editor.getDomNode || !editor.getDomNode() || !monaco || !activeFileId) return
 
     const fileComments = lineComments.filter((c) => c.fileId === activeFileId)
 
@@ -69,7 +70,14 @@ function EditorContainer() {
       commentDecorationsRef.current,
       newDecorations
     )
+
+    return () => {
+      if (editor && editor.getDomNode && editor.getDomNode()) {
+        editor.deltaDecorations(commentDecorationsRef.current, [])
+      }
+    }
   }, [lineComments, activeFileId])
+
 
   return (
     <div className="flex-1 w-full bg-bg-primary relative min-h-0">

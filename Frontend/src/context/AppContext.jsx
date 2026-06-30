@@ -1,11 +1,18 @@
-import { useRef, useMemo, useState, useEffect } from "react"
-import { AppContext } from "./AppContext"
+import { useRef, useMemo, useState, useEffect, createContext, useContext } from "react"
 import * as Y from "yjs"
 import { SocketIOProvider } from "y-socket.io"
 import { MonacoBinding } from "y-monaco"
 import { getLanguageFromExtension } from "../utils/languageUtils"
 
+export const AppContext = createContext(null)
 
+export function useAppContext() {
+  const context = useContext(AppContext)
+  if (!context) {
+    throw new Error("useAppContext must be used within an AppProvider")
+  }
+  return context
+}
 
 const API_URL = import.meta.env.VITE_API_URL || (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1" ? "http://localhost:3000" : window.location.origin)
 
@@ -161,7 +168,9 @@ export function AppProvider({ children }) {
     updateFilesList()
 
     return () => {
-      yfilesMap.unobserveDeep(updateFilesList)
+      if (yfilesMap.doc && !yfilesMap.doc.destroyed) {
+        yfilesMap.unobserveDeep(updateFilesList)
+      }
     }
   }, [yfilesMap, userName, roomCode])
 
@@ -184,7 +193,9 @@ export function AppProvider({ children }) {
     updateChatList()
 
     return () => {
-      ychatArray.unobserveDeep(updateChatList)
+      if (ychatArray.doc && !ychatArray.doc.destroyed) {
+        ychatArray.unobserveDeep(updateChatList)
+      }
     }
   }, [ychatArray, userName, roomCode])
 
@@ -222,7 +233,9 @@ export function AppProvider({ children }) {
     updateComments()
 
     return () => {
-      ycommentsMap.unobserveDeep(updateComments)
+      if (ycommentsMap.doc && !ycommentsMap.doc.destroyed) {
+        ycommentsMap.unobserveDeep(updateComments)
+      }
     }
   }, [ycommentsMap, userName, roomCode])
 
@@ -345,9 +358,10 @@ export function AppProvider({ children }) {
 
   // Handle collaborative cursor line highlights and selection tracking
   useEffect(() => {
-    if (!provider || !activeFileId || !editor || !monaco) return
+    if (!provider || !activeFileId || !editor || !editor.getDomNode || !editor.getDomNode() || !monaco) return
 
     const handleAwarenessChange = () => {
+      if (!editor || !editor.getDomNode || !editor.getDomNode()) return
       const model = editor.getModel()
       if (!model) return
 
@@ -418,7 +432,7 @@ export function AppProvider({ children }) {
       const styleEl = document.getElementById("y-monaco-dynamic-styles")
       if (styleEl) styleEl.remove()
 
-      if (editor && remoteDecorationsRef.current.length > 0) {
+      if (editor && editor.getDomNode && editor.getDomNode() && remoteDecorationsRef.current.length > 0) {
         editor.deltaDecorations(remoteDecorationsRef.current, [])
         remoteDecorationsRef.current = []
       }
@@ -427,7 +441,7 @@ export function AppProvider({ children }) {
 
   // Monaco binding management on active tab switch
   useEffect(() => {
-    if (!editor || !monaco || !activeFileId || !provider) return
+    if (!editor || !editor.getDomNode || !editor.getDomNode() || !monaco || !activeFileId || !provider) return
 
     if (bindingRef.current) {
       bindingRef.current.destroy()
@@ -461,6 +475,7 @@ export function AppProvider({ children }) {
     bindingRef.current = binding
 
     const cursorListener = editor.onDidChangeCursorSelection(() => {
+      if (!editor || !editor.getDomNode || !editor.getDomNode()) return
       const sel = editor.getSelection()
       if (sel) {
         let anchor = model.getOffsetAt(sel.getStartPosition())
@@ -480,7 +495,7 @@ export function AppProvider({ children }) {
       }
       cursorListener.dispose()
 
-      if (editor && remoteDecorationsRef.current.length > 0) {
+      if (editor && editor.getDomNode && editor.getDomNode() && remoteDecorationsRef.current.length > 0) {
         editor.deltaDecorations(remoteDecorationsRef.current, [])
         remoteDecorationsRef.current = []
       }
