@@ -1,9 +1,9 @@
 import { isValidRoomCode } from "../utils/validators.js"
 import { deleteRoomData } from "../services/dbService.js"
-import { MAX_ROOM_SIZE } from "../config/env.js"
+import { MAX_ROOM_SIZE, ADMIN_SECRET_KEY } from "../config/env.js"
 
 export const getRoomStatus = (io) => (req, res) => {
-  const { roomCode } = req.params
+  const roomCode = (req.params.roomCode || "").toUpperCase()
   if (!isValidRoomCode(roomCode)) {
     return res.status(400).json({
       success: false,
@@ -12,7 +12,9 @@ export const getRoomStatus = (io) => (req, res) => {
   }
 
   const nspName = `/yjs|${roomCode}`
-  const clientCount = io.of(nspName).sockets.size
+  const nspExists = io._nsps.has(nspName)
+  const clientCount = nspExists ? io.of(nspName).sockets.size : 0
+  
   res.status(200).json({
     roomCode,
     activeUsersCount: clientCount,
@@ -23,7 +25,15 @@ export const getRoomStatus = (io) => (req, res) => {
 }
 
 export const deleteRoom = (ySocketIO) => async (req, res) => {
-  const { roomCode } = req.params
+  const adminToken = req.headers["x-admin-token"]
+  if (!adminToken || adminToken !== ADMIN_SECRET_KEY) {
+    return res.status(401).json({
+      success: false,
+      error: "Unauthorized: Invalid or missing administrative token."
+    })
+  }
+
+  const roomCode = (req.params.roomCode || "").toUpperCase()
   if (!isValidRoomCode(roomCode)) {
     return res.status(400).json({
       success: false,
@@ -31,7 +41,7 @@ export const deleteRoom = (ySocketIO) => async (req, res) => {
     })
   }
 
-  const normalizedCode = roomCode.toUpperCase()
+  const normalizedCode = roomCode
   console.log(`[api] Received request to delete room data for: ${normalizedCode}`)
 
   try {
@@ -64,3 +74,4 @@ export const deleteRoom = (ySocketIO) => async (req, res) => {
     })
   }
 }
+

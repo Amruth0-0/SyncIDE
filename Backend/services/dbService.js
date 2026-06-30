@@ -32,6 +32,35 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_room_updates_room_id ON room_updates(room_id);
 `)
 
+// Prepared Statements
+const selectRoomStmt = db.prepare("SELECT id FROM rooms WHERE room_code = ?")
+const insertRoomStmt = db.prepare("INSERT INTO rooms (room_code) VALUES (?)")
+const selectRoomUpdatesStmt = db.prepare(`
+  SELECT ru.update_data 
+  FROM room_updates ru
+  JOIN rooms r ON ru.room_id = r.id
+  WHERE r.room_code = ?
+  ORDER BY ru.id ASC
+`)
+const insertRoomUpdateStmt = db.prepare("INSERT INTO room_updates (room_id, update_data) VALUES (?, ?)")
+const updateActiveRoomStmt = db.prepare("UPDATE rooms SET last_active_at = CURRENT_TIMESTAMP WHERE id = ?")
+const deleteRoomUpdatesStmt = db.prepare("DELETE FROM room_updates WHERE room_id = ?")
+const deleteRoomStmt = db.prepare("DELETE FROM rooms WHERE room_code = ?")
+const getRoomCountStmt = db.prepare("SELECT COUNT(*) as count FROM rooms")
+const purgeInactiveRoomsStmt = db.prepare("DELETE FROM rooms WHERE last_active_at < datetime('now', '-' || ? || ' days')")
+
+// Transactions for atomicity
+const saveRoomUpdateTx = db.transaction((id, data) => {
+  insertRoomUpdateStmt.run(id, Buffer.from(data))
+  updateActiveRoomStmt.run(id)
+})
+
+const mergeRoomUpdatesTx = db.transaction((id, data) => {
+  deleteRoomUpdatesStmt.run(id)
+  insertRoomUpdateStmt.run(id, Buffer.from(data))
+  updateActiveRoomStmt.run(id)
+})
+
 /**
  * Retrieves the database ID of a room. If the room does not exist, it creates a new one.
  * @param {string} roomCode 
@@ -39,12 +68,10 @@ db.exec(`
  */
 export function getOrCreateRoom(roomCode) {
   const normalizedCode = roomCode.toUpperCase()
-  const selectStmt = db.prepare("SELECT id FROM rooms WHERE room_code = ?")
-  let room = selectStmt.get(normalizedCode)
+  let room = selectRoomStmt.get(normalizedCode)
   
   if (!room) {
-    const insertStmt = db.prepare("INSERT INTO rooms (room_code) VALUES (?)")
-    const info = insertStmt.run(normalizedCode)
+    const info = insertRoomStmt.run(normalizedCode)
     console.log(`[db] Created metadata for new room: ${normalizedCode}`)
     return info.lastInsertRowid
   }
@@ -59,14 +86,7 @@ export function getOrCreateRoom(roomCode) {
  */
 export function getRoomUpdates(roomCode) {
   const normalizedCode = roomCode.toUpperCase()
-  const query = db.prepare(`
-    SELECT ru.update_data 
-    FROM room_updates ru
-    JOIN rooms r ON ru.room_id = r.id
-    WHERE r.room_code = ?
-    ORDER BY ru.id ASC
-  `)
-  const rows = query.all(normalizedCode)
+  const rows = selectRoomUpdatesStmt.all(normalizedCode)
   return rows.map(row => new Uint8Array(row.update_data))
 }
 
@@ -77,17 +97,7 @@ export function getRoomUpdates(roomCode) {
  */
 export function saveRoomUpdate(roomCode, updateData) {
   const roomId = getOrCreateRoom(roomCode)
-  
-  const insertUpdate = db.prepare("INSERT INTO room_updates (room_id, update_data) VALUES (?, ?)")
-  const updateActive = db.prepare("UPDATE rooms SET last_active_at = CURRENT_TIMESTAMP WHERE id = ?")
-  
-  // Perform inside a transaction for atomicity
-  const transaction = db.transaction((id, data) => {
-    insertUpdate.run(id, Buffer.from(data))
-    updateActive.run(id)
-  })
-  
-  transaction(roomId, updateData)
+  saveRoomUpdateTx(roomId, updateData)
 }
 
 /**
@@ -98,18 +108,7 @@ export function saveRoomUpdate(roomCode, updateData) {
  */
 export function mergeRoomUpdates(roomCode, mergedUpdateData) {
   const roomId = getOrCreateRoom(roomCode)
-  
-  const deleteUpdates = db.prepare("DELETE FROM room_updates WHERE room_id = ?")
-  const insertUpdate = db.prepare("INSERT INTO room_updates (room_id, update_data) VALUES (?, ?)")
-  const updateActive = db.prepare("UPDATE rooms SET last_active_at = CURRENT_TIMESTAMP WHERE id = ?")
-  
-  const transaction = db.transaction((id, data) => {
-    deleteUpdates.run(id)
-    insertUpdate.run(id, Buffer.from(data))
-    updateActive.run(id)
-  })
-  
-  transaction(roomId, mergedUpdateData)
+  mergeRoomUpdatesTx(roomId, mergedUpdateData)
   console.log(`[db] Successfully merged and compacted updates for room: ${roomCode}`)
 }
 
@@ -120,8 +119,7 @@ export function mergeRoomUpdates(roomCode, mergedUpdateData) {
  */
 export function deleteRoomData(roomCode) {
   const normalizedCode = roomCode.toUpperCase()
-  const deleteStmt = db.prepare("DELETE FROM rooms WHERE room_code = ?")
-  const info = deleteStmt.run(normalizedCode)
+  const info = deleteRoomStmt.run(normalizedCode)
   if (info.changes > 0) {
     console.log(`[db] Deleted room and updates for room: ${normalizedCode}`)
     return true
@@ -134,7 +132,7 @@ export function deleteRoomData(roomCode) {
  * @returns {number} Number of rooms
  */
 export function getRoomCount() {
-  const row = db.prepare("SELECT COUNT(*) as count FROM rooms").get()
+  const row = getRoomCountStmt.get()
   return row ? row.count : 0
 }
 
@@ -144,8 +142,7 @@ export function getRoomCount() {
  * @returns {number} The number of rooms purged
  */
 export function purgeInactiveRooms(days) {
-  const purgeStmt = db.prepare("DELETE FROM rooms WHERE last_active_at < datetime('now', '-' || ? || ' days')")
-  const info = purgeStmt.run(days)
+  const info = purgeInactiveRoomsStmt.run(days)
   if (info.changes > 0) {
     console.log(`[db] Purged ${info.changes} rooms inactive for over ${days} days.`)
   }
@@ -153,3 +150,4 @@ export function purgeInactiveRooms(days) {
 }
 
 export default db
+
