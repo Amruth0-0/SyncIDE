@@ -1,6 +1,9 @@
 import ivm from "isolated-vm"
 import * as esbuild from "esbuild"
 
+// Reusable single isolate instance to avoid spin-up overhead
+const sharedIsolate = new ivm.Isolate({ memoryLimit: 128 })
+
 /**
  * Runs the provided code in a secure isolated-vm sandbox.
  * @param {string} code - The JS/TS code to execute.
@@ -24,11 +27,11 @@ export async function runCode(code, language, onOutput) {
     }
   }
 
-  // Create an isolate with a 128MB memory limit
-  const isolate = new ivm.Isolate({ memoryLimit: 128 })
+  let callbackRef = null
+  let context = null
   
   try {
-    const context = await isolate.createContext()
+    context = await sharedIsolate.createContext()
     const jail = context.global
     
     // Allow the jail to reference itself as global
@@ -83,7 +86,7 @@ export async function runCode(code, language, onOutput) {
     `)
 
     // Create a Reference to our node-side onOutput callback
-    const callbackRef = new ivm.Reference((type, text) => {
+    callbackRef = new ivm.Reference((type, text) => {
       onOutput({ type, text })
     })
 
@@ -91,10 +94,8 @@ export async function runCode(code, language, onOutput) {
     await setupCallback.apply(undefined, [callbackRef])
 
     // Compile and run script with a 10-second timeout limit
-    const script = await isolate.compileScript(jsCode)
+    const script = await sharedIsolate.compileScript(jsCode)
     await script.run(context, { timeout: 10000 })
-    
-    callbackRef.release()
   } catch (err) {
     let errMsg = err.message
     if (err.message.includes("Script execution timed out")) {
@@ -102,6 +103,20 @@ export async function runCode(code, language, onOutput) {
     }
     onOutput({ type: "stderr", text: `Runtime Error: ${errMsg}\n` })
   } finally {
-    isolate.dispose()
+    if (callbackRef) {
+      try {
+        callbackRef.release()
+      } catch (e) {
+        console.error("[sandbox] Failed to release callbackRef:", e)
+      }
+    }
+    if (context) {
+      try {
+        context.release()
+      } catch (e) {
+        console.error("[sandbox] Failed to release context:", e)
+      }
+    }
   }
 }
+
