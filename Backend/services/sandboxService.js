@@ -1,9 +1,6 @@
 import ivm from "isolated-vm"
 import * as esbuild from "esbuild"
 
-// Reusable single isolate instance to avoid spin-up overhead
-const sharedIsolate = new ivm.Isolate({ memoryLimit: 128 })
-
 /**
  * Runs the provided code in a secure isolated-vm sandbox.
  * @param {string} code - The JS/TS code to execute.
@@ -27,11 +24,12 @@ export async function runCode(code, language, onOutput) {
     }
   }
 
+  const isolate = new ivm.Isolate({ memoryLimit: 128 })
   let callbackRef = null
   let context = null
   
   try {
-    context = await sharedIsolate.createContext()
+    context = await isolate.createContext()
     const jail = context.global
     
     // Allow the jail to reference itself as global
@@ -94,7 +92,7 @@ export async function runCode(code, language, onOutput) {
     await setupCallback.apply(undefined, [callbackRef])
 
     // Compile and run script with a 10-second timeout limit
-    const script = await sharedIsolate.compileScript(jsCode)
+    const script = await isolate.compileScript(jsCode)
     await script.run(context, { timeout: 10000 })
   } catch (err) {
     let errMsg = err.message
@@ -116,6 +114,11 @@ export async function runCode(code, language, onOutput) {
       } catch (e) {
         console.error("[sandbox] Failed to release context:", e)
       }
+    }
+    try {
+      isolate.dispose()
+    } catch (e) {
+      console.error("[sandbox] Failed to dispose isolate:", e)
     }
   }
 }

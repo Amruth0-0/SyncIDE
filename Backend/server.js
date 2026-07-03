@@ -7,8 +7,11 @@ import { createRoomRouter } from "./routes/roomRoutes.js"
 import { setupSockets } from "./sockets/socketManager.js"
 import { startCleanupJob } from "./jobs/cleanupJob.js"
 import { getRoomCount } from "./services/dbService.js"
+import { flushAllBuffers } from "./sockets/yjsPersistence.js"
 
 const app = express()
+
+app.set("trust proxy", true)
 
 // Serve static assets from public folder
 app.use(express.static("public"))
@@ -34,7 +37,7 @@ try {
 }
 
 // Start daily task cleanup schedulers
-startCleanupJob()
+startCleanupJob(ySocketIO)
 
 httpServer.listen(PORT, () => {
   console.log(`Server Running at Port ${PORT}`)
@@ -43,3 +46,17 @@ httpServer.listen(PORT, () => {
     console.warn("⚠️ WARNING: ALLOWED_ORIGIN is set to '*'. This allows any origin to access the server. For production environments, restrict this to your explicit frontend URL.")
   }
 })
+
+const cleanupAndExit = () => {
+  console.log("\n[server] Shutting down gracefully. Flushing memory buffers...")
+  try {
+    flushAllBuffers()
+    console.log("[server] All buffered updates written to database. Exiting now.")
+  } catch (err) {
+    console.error("[server] Error flushing updates during shutdown:", err)
+  }
+  process.exit(0)
+}
+
+process.on("SIGTERM", cleanupAndExit)
+process.on("SIGINT", cleanupAndExit)

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react"
 import { Editor } from "@monaco-editor/react"
 import { Folder } from "lucide-react"
+import * as Y from "yjs"
 
 import { useAppContext } from "../context/AppContext"
 
@@ -11,7 +12,8 @@ function EditorContainer() {
     handleEditorMount,
     theme,
     lineComments,
-    addLineComment
+    addLineComment,
+    ydoc
   } = useAppContext()
 
   const editorRef = useRef(null)
@@ -52,24 +54,59 @@ function EditorContainer() {
     const monaco = monacoRef.current
     if (!editor || !monaco || !activeFileId) return
 
-    const fileComments = lineComments.filter((c) => c.fileId === activeFileId)
+    const model = editor.getModel()
+    if (!model) return
 
-    const newDecorations = fileComments.map((comment) => ({
-      range: new monaco.Range(comment.lineNumber, 1, comment.lineNumber, 1),
-      options: {
-        isWholeLine: false,
-        glyphMarginClassName: comment.resolved ? "comment-glyph-resolved" : "comment-glyph-active",
-        glyphMarginHoverMessage: {
-          value: `**${comment.author}** — ${comment.text}${comment.resolved ? " *(Resolved)*" : ""}`
+    const updateDecorations = () => {
+      const fileComments = lineComments.filter((c) => c.fileId === activeFileId)
+
+      const newDecorations = []
+      for (const comment of fileComments) {
+        let resolvedLine = null
+        if (comment.relativePos) {
+          try {
+            const relPos = Y.relativePositionFromJSON(JSON.parse(comment.relativePos))
+            const absPos = Y.createAbsolutePositionFromRelativePosition(relPos, ydoc)
+            if (absPos) {
+              const pos = model.getPositionAt(absPos.index)
+              resolvedLine = pos.lineNumber
+            }
+          } catch (err) {
+            console.error("Error resolving comment relative position:", err)
+          }
+        } else {
+          resolvedLine = comment.lineNumber
+        }
+
+        if (resolvedLine !== null) {
+          newDecorations.push({
+            range: new monaco.Range(resolvedLine, 1, resolvedLine, 1),
+            options: {
+              isWholeLine: false,
+              glyphMarginClassName: comment.resolved ? "comment-glyph-resolved" : "comment-glyph-active",
+              glyphMarginHoverMessage: {
+                value: `**${comment.author}** — ${comment.text}${comment.resolved ? " *(Resolved)*" : ""}`
+              }
+            }
+          })
         }
       }
-    }))
 
-    commentDecorationsRef.current = editor.deltaDecorations(
-      commentDecorationsRef.current,
-      newDecorations
-    )
-  }, [lineComments, activeFileId])
+      commentDecorationsRef.current = editor.deltaDecorations(
+        commentDecorationsRef.current,
+        newDecorations
+      )
+    }
+
+    updateDecorations()
+
+    // Redraw decorations whenever model content changes
+    const contentChangeListener = model.onDidChangeContent(updateDecorations)
+
+    return () => {
+      contentChangeListener.dispose()
+    }
+  }, [lineComments, activeFileId, ydoc])
 
   return (
     <div className="flex-1 w-full bg-bg-primary relative min-h-0">

@@ -1,8 +1,19 @@
 // Simple IP-based Rate Limiter for room status checks to prevent abuse
 const statusApiLimitCache = {}
 
+// Periodically sweep the rate limit cache to prevent memory leaks
+setInterval(() => {
+  const now = Date.now()
+  for (const ip of Object.keys(statusApiLimitCache)) {
+    statusApiLimitCache[ip] = statusApiLimitCache[ip].filter((time) => now - time < 60000)
+    if (statusApiLimitCache[ip].length === 0) {
+      delete statusApiLimitCache[ip]
+    }
+  }
+}, 5 * 60 * 1000)
+
 export const statusRateLimiter = (req, res, next) => {
-  const ip = req.ip || req.headers["x-forwarded-for"] || req.socket.remoteAddress
+  const ip = req.ip
   const now = Date.now()
   if (!statusApiLimitCache[ip]) {
     statusApiLimitCache[ip] = []
