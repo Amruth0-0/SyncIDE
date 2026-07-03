@@ -1,5 +1,10 @@
-import { useRef, useMemo, useState, useEffect } from "react"
-import { AppContext } from "./AppContext"
+import { useRef, useMemo, useState, useEffect, createContext, useContext } from "react"
+
+export const AppContext = createContext()
+
+export function useAppContext() {
+  return useContext(AppContext)
+}
 import * as Y from "yjs"
 import { SocketIOProvider } from "y-socket.io"
 import { MonacoBinding } from "y-monaco"

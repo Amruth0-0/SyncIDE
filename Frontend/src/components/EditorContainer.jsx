@@ -65,7 +65,7 @@ function EditorContainer() {
         let resolvedLine = null
         if (comment.relativePos) {
           try {
-            const relPos = Y.relativePositionFromJSON(JSON.parse(comment.relativePos))
+            const relPos = Y.createRelativePositionFromJSON(JSON.parse(comment.relativePos))
             const absPos = Y.createAbsolutePositionFromRelativePosition(relPos, ydoc)
             if (absPos) {
               const pos = model.getPositionAt(absPos.index)
