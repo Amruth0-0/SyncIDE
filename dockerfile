@@ -19,6 +19,8 @@ RUN npm install && npm rebuild better-sqlite3 --build-from-source
 
 COPY --from=frontend_builder /app/dist /app/public
 
+VOLUME /app/data
+
 EXPOSE 3000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \

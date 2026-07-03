@@ -8,6 +8,10 @@ import {
 
 // Debounce buffers to avoid writing to database on every keystroke
 const updateBuffers = new Map()
+// Keep track of change counts per room to trigger compaction
+const changeCounters = new Map()
+// Keep track of compaction interval timers per room
+const compactionIntervals = new Map()
 
 function queueRoomUpdate(roomCode, update) {
   if (!updateBuffers.has(roomCode)) {
@@ -45,6 +49,13 @@ function flushRoomUpdates(roomCode) {
   }
 }
 
+export function flushAllBuffers() {
+  console.log(`[persistence] Flushing all pending room update buffers...`)
+  for (const roomCode of Array.from(updateBuffers.keys())) {
+    flushRoomUpdates(roomCode)
+  }
+}
+
 export const yjsPersistence = {
   bindState: async (roomCode, ydoc) => {
     console.log(`[persistence] Binding SQLite storage for room: ${roomCode}`)
@@ -63,9 +74,37 @@ export const yjsPersistence = {
       console.error(`[persistence] Error loading room state from database for ${roomCode}:`, err)
     }
 
+    changeCounters.set(roomCode, 0)
+
+    if (!compactionIntervals.has(roomCode)) {
+      const interval = setInterval(() => {
+        console.log(`[persistence] 5-minute timer reached: Compacting database for room: ${roomCode}`)
+        yjsPersistence.writeState(roomCode, ydoc)
+      }, 5 * 60 * 1000)
+      compactionIntervals.set(roomCode, interval)
+    }
+
+    ydoc.on("destroy", () => {
+      console.log(`[persistence] Y.Doc destroyed. Clearing intervals and counters for room: ${roomCode}`)
+      const interval = compactionIntervals.get(roomCode)
+      if (interval) {
+        clearInterval(interval)
+        compactionIntervals.delete(roomCode)
+      }
+      changeCounters.delete(roomCode)
+    })
+
     ydoc.on("update", (update) => {
       try {
         queueRoomUpdate(roomCode, update)
+        
+        let count = (changeCounters.get(roomCode) || 0) + 1
+        changeCounters.set(roomCode, count)
+        if (count >= 100) {
+          changeCounters.set(roomCode, 0)
+          console.log(`[persistence] 100 changes reached: Compacting database for room: ${roomCode}`)
+          yjsPersistence.writeState(roomCode, ydoc)
+        }
       } catch (err) {
         console.error(`[persistence] Error saving real-time update to database for ${roomCode}:`, err)
       }

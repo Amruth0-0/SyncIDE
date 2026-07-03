@@ -1,7 +1,12 @@
 import Database from "better-sqlite3"
 import path from "path"
+import fs from "fs"
 
-const dbPath = process.env.DATABASE_PATH || "./database.sqlite"
+const dbPath = process.env.DATABASE_PATH || "/app/data/database.sqlite"
+const dbDir = path.dirname(dbPath)
+if (!fs.existsSync(dbDir)) {
+  fs.mkdirSync(dbDir, { recursive: true })
+}
 
 console.log(`[db] Initializing SQLite database at: ${path.resolve(dbPath)}`)
 
@@ -47,7 +52,7 @@ const updateActiveRoomStmt = db.prepare("UPDATE rooms SET last_active_at = CURRE
 const deleteRoomUpdatesStmt = db.prepare("DELETE FROM room_updates WHERE room_id = ?")
 const deleteRoomStmt = db.prepare("DELETE FROM rooms WHERE room_code = ?")
 const getRoomCountStmt = db.prepare("SELECT COUNT(*) as count FROM rooms")
-const purgeInactiveRoomsStmt = db.prepare("DELETE FROM rooms WHERE last_active_at < datetime('now', '-' || ? || ' days')")
+const selectInactiveRoomsStmt = db.prepare("SELECT id, room_code FROM rooms WHERE last_active_at < datetime('now', '-' || ? || ' days')")
 
 // Transactions for atomicity
 const saveRoomUpdateTx = db.transaction((id, data) => {
@@ -138,15 +143,32 @@ export function getRoomCount() {
 
 /**
  * Automatically purges rooms that have been inactive for more than a set number of days.
+ * If a room is active in memory, it skips deletion and updates the last_active_at timestamp.
  * @param {number} days 
+ * @param {object} ySocketIO 
  * @returns {number} The number of rooms purged
  */
-export function purgeInactiveRooms(days) {
-  const info = purgeInactiveRoomsStmt.run(days)
-  if (info.changes > 0) {
-    console.log(`[db] Purged ${info.changes} rooms inactive for over ${days} days.`)
+export function purgeInactiveRooms(days, ySocketIO) {
+  const inactiveRooms = selectInactiveRoomsStmt.all(days)
+  let purgedCount = 0
+
+  for (const room of inactiveRooms) {
+    const roomCode = room.room_code
+    const isActiveInMemory = ySocketIO && ySocketIO.documents && ySocketIO.documents.has(roomCode)
+
+    if (isActiveInMemory) {
+      console.log(`[db-cleanup] Room ${roomCode} is active in memory. Skipping deletion and bumping last_active_at.`)
+      updateActiveRoomStmt.run(room.id)
+    } else {
+      deleteRoomStmt.run(roomCode)
+      purgedCount++
+    }
   }
-  return info.changes
+
+  if (purgedCount > 0) {
+    console.log(`[db] Purged ${purgedCount} rooms inactive for over ${days} days.`)
+  }
+  return purgedCount
 }
 
 export default db
