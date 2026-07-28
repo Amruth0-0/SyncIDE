@@ -1,9 +1,21 @@
-import { useRef, useMemo, useState, useEffect } from "react"
-import { AppContext } from "./AppContext"
+import { useRef, useMemo, useState, useEffect, createContext, useContext } from "react"
+
+export const AppContext = createContext()
+
+export function useAppContext() {
+  return useContext(AppContext)
+}
 import * as Y from "yjs"
 import { SocketIOProvider } from "y-socket.io"
 import { MonacoBinding } from "y-monaco"
 import { getLanguageFromExtension } from "../utils/languageUtils"
+
+// Retrieve or generate a unique Session UUID for username hijacking protection
+let sessionUuid = localStorage.getItem("syncide_session_uuid")
+if (!sessionUuid) {
+  sessionUuid = `session_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
+  localStorage.setItem("syncide_session_uuid", sessionUuid)
+}
 
 
 
@@ -207,7 +219,7 @@ export function AppProvider({ children }) {
         commentsList.push({
           id: key,
           fileId: val.get("fileId"),
-          lineNumber: val.get("lineNumber"),
+          relativePos: val.get("relativePos"),
           text: val.get("text"),
           author: val.get("author"),
           authorColor: val.get("authorColor"),
@@ -235,7 +247,7 @@ export function AppProvider({ children }) {
         ydoc,
         {
           autoConnect: true,
-          auth: { roomCode, userName }
+          auth: { roomCode, userName, sessionUuid }
         }
       )
 
@@ -249,8 +261,18 @@ export function AppProvider({ children }) {
 
       ioProvider.socket.on("connect_error", (error) => {
         console.error("Socket connection error:", error)
-        if (error.message === "Unauthorized") {
-          setJoinError("Connection rejected: Room is full (maximum 2 participants).")
+        if (error.message === "ROOM_FULL" || error.message === "Unauthorized") {
+          setJoinError("Connection rejected: Room is full.")
+          setUserName("")
+          localStorage.removeItem("syncide_username")
+          ioProvider.disconnect()
+        } else if (error.message === "INVALID_ROOM") {
+          setJoinError("Connection rejected: Invalid room code.")
+          setUserName("")
+          localStorage.removeItem("syncide_username")
+          ioProvider.disconnect()
+        } else if (error.message === "USERNAME_TAKEN") {
+          setJoinError("Connection rejected: Username is already taken by another active session.")
           setUserName("")
           localStorage.removeItem("syncide_username")
           ioProvider.disconnect()
@@ -537,12 +559,8 @@ export function AppProvider({ children }) {
       bindingRef.current = null
     }
     if (monaco) {
-      files.forEach((file) => {
-        const modelUri = monaco.Uri.file(`${roomCode}_${file.id}_${file.name}`)
-        const model = monaco.editor.getModel(modelUri)
-        if (model) {
-          model.dispose()
-        }
+      monaco.editor.getModels().forEach((model) => {
+        model.dispose()
       })
     }
     ydoc.destroy()
@@ -557,7 +575,7 @@ export function AppProvider({ children }) {
     setLineComments([])
     setChatOpen(false)
     setUnreadCount(0)
-    window.history.pushState({}, "", window.location.pathname)
+    window.history.pushState({}, "", "/")
   }
 
   // Create new file
@@ -568,6 +586,11 @@ export function AppProvider({ children }) {
 
     if (!name) {
       setNewFileError("File name is required.")
+      return
+    }
+    const nameRegex = /^[a-zA-Z0-9_\-\.]+$/
+    if (!nameRegex.test(name)) {
+      setNewFileError("File name contains invalid characters. Only alphanumeric, underscores, hyphens, and dots are allowed.")
       return
     }
     if (files.some((f) => f.name.toLowerCase() === name.toLowerCase())) {
@@ -649,6 +672,14 @@ export function AppProvider({ children }) {
     const trimmed = editingFileName.trim()
     if (!trimmed) {
       setEditingFileId(null)
+      return
+    }
+    const nameRegex = /^[a-zA-Z0-9_\-\.]+$/
+    if (!nameRegex.test(trimmed)) {
+      setAlertModalState({
+        isOpen: true,
+        message: "File name contains invalid characters. Only alphanumeric, underscores, hyphens, and dots are allowed."
+      })
       return
     }
 
@@ -777,12 +808,25 @@ export function AppProvider({ children }) {
 
   // Add line comment
   const addLineComment = (fileId, lineNumber, text) => {
-    if (!text.trim()) return
+    const fileMapVal = yfilesMap.get(fileId)
+    if (!fileMapVal) return
+    const ytext = fileMapVal.get("content")
+
+    const file = files.find((f) => f.id === fileId)
+    if (!file || !monaco) return
+    const modelUri = monaco.Uri.file(`${roomCode}_${fileId}_${file.name}`)
+    const model = monaco.editor.getModel(modelUri)
+    if (!model) return
+
+    const offset = model.getOffsetAt({ lineNumber, column: 1 })
+    const relativePos = Y.createRelativePositionFromTypeIndex(ytext, offset)
+    const relativePosJson = JSON.stringify(Y.relativePositionToJSON(relativePos))
+
     const commentId = `comment_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
     const commentMap = new Y.Map()
     commentMap.set("id", commentId)
     commentMap.set("fileId", fileId)
-    commentMap.set("lineNumber", lineNumber)
+    commentMap.set("relativePos", relativePosJson)
     commentMap.set("text", text)
     commentMap.set("author", userName)
     commentMap.set("authorColor", localUserColor)
@@ -872,6 +916,7 @@ export function AppProvider({ children }) {
     handleJoin,
 
     // Chat / Comment states & methods
+    ydoc,
     chatOpen,
     setChatOpen,
     chatMessages,

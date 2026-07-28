@@ -30,6 +30,8 @@ COPY ./Backend .
 
 COPY --from=frontend_builder /app/dist ./public
 
+VOLUME /app/data
+
 EXPOSE 3000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \

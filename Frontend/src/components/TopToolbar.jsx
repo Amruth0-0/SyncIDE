@@ -9,9 +9,14 @@ import {
   PanelLeft,
   Play,
   Loader2,
-  MessageSquare
+  MessageSquare,
+  Download,
+  CheckCircle2,
+  AlertCircle
 } from "lucide-react"
 import { getLanguageFromExtension, SUPPORTED_LANGUAGES } from "../utils/languageUtils"
+import { useWorkspaceExport } from "../utils/useWorkspaceExport"
+import ExportModal from "./ExportModal"
 
 import { useAppContext } from "../context/AppContext"
 
@@ -36,10 +41,14 @@ function TopToolbar() {
     executeCode,
     chatOpen,
     setChatOpen,
-    unreadCount
+    unreadCount,
+    roomCode
   } = useAppContext()
 
+  const exportCtx = useWorkspaceExport()
+
   return (
+    <>
     <div className="h-12 bg-bg-secondary border-b border-border-primary flex items-center justify-between px-3 shrink-0">
       
       {/* Scrollable Tabs row */}
@@ -162,6 +171,26 @@ function TopToolbar() {
           )}
         </button>
 
+        {/* Download ZIP Button — only shown when files exist */}
+        {files.length > 0 && (
+          <button
+            id="download-zip-btn"
+            onClick={exportCtx.openModal}
+            disabled={exportCtx.isExporting}
+            title="Download workspace as ZIP"
+            className={`p-1.5 border rounded-lg text-text-secondary hover:text-text-primary transition-all cursor-pointer flex items-center justify-center relative ${
+              exportCtx.isExporting
+                ? "border-indigo-500/50 bg-indigo-500/5 cursor-not-allowed"
+                : "bg-bg-primary border-border-primary hover:border-indigo-500/50"
+            }`}
+          >
+            {exportCtx.isExporting
+              ? <Loader2 size={13} className="animate-spin text-indigo-400" />
+              : <Download size={13} />
+            }
+          </button>
+        )}
+
         {/* Theme Toggle Button */}
         <button
           onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
@@ -172,6 +201,57 @@ function TopToolbar() {
         </button>
       </div>
     </div>
+
+    {/* Export Modal */}
+    <ExportModal
+      isOpen={exportCtx.isOpen}
+      closeModal={exportCtx.closeModal}
+      files={exportCtx.files}
+      selectedIds={exportCtx.selectedIds}
+      toggleFile={exportCtx.toggleFile}
+      selectAll={exportCtx.selectAll}
+      selectNone={exportCtx.selectNone}
+      includeMetadata={exportCtx.includeMetadata}
+      setIncludeMetadata={exportCtx.setIncludeMetadata}
+      includeReadme={exportCtx.includeReadme}
+      setIncludeReadme={exportCtx.setIncludeReadme}
+      progress={exportCtx.progress}
+      isExporting={exportCtx.isExporting}
+      exportDone={exportCtx.exportDone}
+      handleExport={exportCtx.handleExport}
+      workspaceSizeMB={exportCtx.workspaceSizeMB}
+      isLargeWorkspace={exportCtx.isLargeWorkspace}
+      roomCode={roomCode}
+    />
+
+    {/* Toast Notifications */}
+    {exportCtx.toast && (
+      <div
+        className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] flex items-center gap-2.5 px-4 py-3 rounded-xl text-sm font-semibold shadow-2xl animate-fade-in"
+        style={{
+          background:
+            exportCtx.toast.type === "success"
+              ? "linear-gradient(135deg, #065f46, #047857)"
+              : exportCtx.toast.type === "warning"
+              ? "linear-gradient(135deg, #78350f, #92400e)"
+              : "linear-gradient(135deg, #7f1d1d, #991b1b)",
+          border:
+            exportCtx.toast.type === "success"
+              ? "1px solid rgba(52,211,153,0.3)"
+              : exportCtx.toast.type === "warning"
+              ? "1px solid rgba(251,191,36,0.3)"
+              : "1px solid rgba(252,165,165,0.3)",
+          color: "white",
+          boxShadow: "0 8px 32px rgba(0,0,0,0.4)"
+        }}
+      >
+        {exportCtx.toast.type === "success" && <CheckCircle2 size={15} className="text-emerald-300" />}
+        {exportCtx.toast.type === "warning" && <AlertCircle size={15} className="text-yellow-300" />}
+        {exportCtx.toast.type === "error" && <AlertCircle size={15} className="text-rose-300" />}
+        <span>{exportCtx.toast.message}</span>
+      </div>
+    )}
+  </>
   )
 }
 
