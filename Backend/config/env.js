@@ -14,5 +14,7 @@ export const MAX_ROOM_SIZE = parseInt(MAX_ROOM_SIZE_RAW, 10)
 
 export const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || "*"
 
-export const ADMIN_SECRET_KEY = process.env.ADMIN_SECRET_KEY || "syncide-default-admin-secret"
-
+export const ADMIN_SECRET_KEY = process.env.ADMIN_SECRET_KEY
+if (!ADMIN_SECRET_KEY) {
+  console.warn("WARNING: ADMIN_SECRET_KEY is not set. Admin endpoints are unprotected.")
+}

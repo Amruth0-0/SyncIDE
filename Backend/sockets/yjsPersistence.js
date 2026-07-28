@@ -6,11 +6,11 @@ import {
   mergeRoomUpdates
 } from "../services/dbService.js"
 
-// Debounce buffers to avoid writing to database on every keystroke
+// Holds pending updates per room — flushed to DB after 1 second of inactivity
 const updateBuffers = new Map()
-// Keep track of change counts per room to trigger compaction
+// Counts edits per room to trigger periodic compaction
 const changeCounters = new Map()
-// Keep track of compaction interval timers per room
+// Periodic compaction timer handles per room
 const compactionIntervals = new Map()
 
 function queueRoomUpdate(roomCode, update) {
@@ -44,11 +44,12 @@ function flushRoomUpdates(roomCode) {
       const mergedUpdate = Y.mergeUpdates(updatesToFlush)
       saveRoomUpdate(roomCode, mergedUpdate)
     } catch (err) {
-      console.error(`[persistence] Failed to flush debounced updates for room ${roomCode}:`, err)
+      console.error(`[persistence] Failed to flush updates for room ${roomCode}:`, err)
     }
   }
 }
 
+// Writes all pending in-memory updates to the database immediately (used on shutdown)
 export function flushAllBuffers() {
   console.log(`[persistence] Flushing all pending room update buffers...`)
   for (const roomCode of Array.from(updateBuffers.keys())) {
@@ -57,35 +58,33 @@ export function flushAllBuffers() {
 }
 
 export const yjsPersistence = {
+  // Called when a room is opened — loads its history from the DB into the live document
   bindState: async (roomCode, ydoc) => {
-    console.log(`[persistence] Binding SQLite storage for room: ${roomCode}`)
     try {
       getOrCreateRoom(roomCode)
       const updates = getRoomUpdates(roomCode)
       if (updates.length > 0) {
-        console.log(`[persistence] Replaying ${updates.length} updates from DB for room: ${roomCode}`)
+        console.log(`[persistence] Room ${roomCode}: replaying ${updates.length} updates from DB.`)
         for (const update of updates) {
           Y.applyUpdate(ydoc, update)
         }
-      } else {
-        console.log(`[persistence] Room ${roomCode} has no prior updates in DB.`)
       }
     } catch (err) {
-      console.error(`[persistence] Error loading room state from database for ${roomCode}:`, err)
+      console.error(`[persistence] Error loading room state for ${roomCode}:`, err)
     }
 
     changeCounters.set(roomCode, 0)
 
+    // Compact the DB every 5 minutes to keep record counts low
     if (!compactionIntervals.has(roomCode)) {
       const interval = setInterval(() => {
-        console.log(`[persistence] 5-minute timer reached: Compacting database for room: ${roomCode}`)
         yjsPersistence.writeState(roomCode, ydoc)
       }, 5 * 60 * 1000)
       compactionIntervals.set(roomCode, interval)
     }
 
+    // Clean up timers when the document is closed
     ydoc.on("destroy", () => {
-      console.log(`[persistence] Y.Doc destroyed. Clearing intervals and counters for room: ${roomCode}`)
       const interval = compactionIntervals.get(roomCode)
       if (interval) {
         clearInterval(interval)
@@ -100,26 +99,24 @@ export const yjsPersistence = {
         
         let count = (changeCounters.get(roomCode) || 0) + 1
         changeCounters.set(roomCode, count)
+        // Also compact after every 100 edits
         if (count >= 100) {
           changeCounters.set(roomCode, 0)
-          console.log(`[persistence] 100 changes reached: Compacting database for room: ${roomCode}`)
           yjsPersistence.writeState(roomCode, ydoc)
         }
       } catch (err) {
-        console.error(`[persistence] Error saving real-time update to database for ${roomCode}:`, err)
+        console.error(`[persistence] Error saving update for room ${roomCode}:`, err)
       }
     })
   },
+  // Flushes pending updates and writes the full document state to the DB
   writeState: async (roomCode, ydoc) => {
     try {
-      // Flush any pending debounced updates first
       flushRoomUpdates(roomCode)
-      
-      console.log(`[persistence] Merging and compacting database records for room: ${roomCode}`)
       const mergedUpdate = Y.encodeStateAsUpdate(ydoc)
       mergeRoomUpdates(roomCode, mergedUpdate)
     } catch (err) {
-      console.error(`[persistence] Error compacting database updates for room ${roomCode}:`, err)
+      console.error(`[persistence] Error compacting updates for room ${roomCode}:`, err)
     }
   }
 }

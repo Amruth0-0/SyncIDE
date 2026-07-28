@@ -12,12 +12,12 @@ console.log(`[db] Initializing SQLite database at: ${path.resolve(dbPath)}`)
 
 const db = new Database(dbPath)
 
-// Enable WAL mode for better concurrency and write performance
+// Use WAL mode for better read/write performance
 db.pragma("journal_mode = WAL")
-// Enable foreign key support (must be explicitly enabled per connection in SQLite)
+// Enforce foreign key rules on this connection
 db.pragma("foreign_keys = ON")
 
-// Initialize Schema
+// Create tables if they don't exist yet
 db.exec(`
   CREATE TABLE IF NOT EXISTS rooms (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -37,7 +37,7 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_room_updates_room_id ON room_updates(room_id);
 `)
 
-// Prepared Statements
+// Reusable prepared statements
 const selectRoomStmt = db.prepare("SELECT id FROM rooms WHERE room_code = ?")
 const insertRoomStmt = db.prepare("INSERT INTO rooms (room_code) VALUES (?)")
 const selectRoomUpdatesStmt = db.prepare(`
@@ -54,7 +54,7 @@ const deleteRoomStmt = db.prepare("DELETE FROM rooms WHERE room_code = ?")
 const getRoomCountStmt = db.prepare("SELECT COUNT(*) as count FROM rooms")
 const selectInactiveRoomsStmt = db.prepare("SELECT id, room_code FROM rooms WHERE last_active_at < datetime('now', '-' || ? || ' days')")
 
-// Transactions for atomicity
+// Grouped writes wrapped in transactions to keep data consistent
 const saveRoomUpdateTx = db.transaction((id, data) => {
   insertRoomUpdateStmt.run(id, Buffer.from(data))
   updateActiveRoomStmt.run(id)
@@ -66,62 +66,39 @@ const mergeRoomUpdatesTx = db.transaction((id, data) => {
   updateActiveRoomStmt.run(id)
 })
 
-/**
- * Retrieves the database ID of a room. If the room does not exist, it creates a new one.
- * @param {string} roomCode 
- * @returns {number} The room's database ID
- */
+// Returns the DB id for a room, creating it if it doesn't exist yet
 export function getOrCreateRoom(roomCode) {
   const normalizedCode = roomCode.toUpperCase()
   let room = selectRoomStmt.get(normalizedCode)
   
   if (!room) {
     const info = insertRoomStmt.run(normalizedCode)
-    console.log(`[db] Created metadata for new room: ${normalizedCode}`)
     return info.lastInsertRowid
   }
   
   return room.id
 }
 
-/**
- * Retrieves all updates for a given room in chronological order.
- * @param {string} roomCode 
- * @returns {Uint8Array[]} Array of binary updates
- */
+// Returns all saved updates for a room in the order they were written
 export function getRoomUpdates(roomCode) {
   const normalizedCode = roomCode.toUpperCase()
   const rows = selectRoomUpdatesStmt.all(normalizedCode)
   return rows.map(row => new Uint8Array(row.update_data))
 }
 
-/**
- * Saves a binary Yjs update to the database and updates last active timestamp.
- * @param {string} roomCode 
- * @param {Uint8Array} updateData 
- */
+// Saves a new update chunk for a room and refreshes its last-active time
 export function saveRoomUpdate(roomCode, updateData) {
   const roomId = getOrCreateRoom(roomCode)
   saveRoomUpdateTx(roomId, updateData)
 }
 
-/**
- * Replaces all incremental updates for a room with a single merged update.
- * This keeps the database size clean and speeds up document reconstructions.
- * @param {string} roomCode 
- * @param {Uint8Array} mergedUpdateData 
- */
+// Collapses all saved updates for a room into a single compacted record
 export function mergeRoomUpdates(roomCode, mergedUpdateData) {
   const roomId = getOrCreateRoom(roomCode)
   mergeRoomUpdatesTx(roomId, mergedUpdateData)
-  console.log(`[db] Successfully merged and compacted updates for room: ${roomCode}`)
 }
 
-/**
- * Deletes a room and all its associated updates (handled by foreign key cascade).
- * @param {string} roomCode 
- * @returns {boolean} True if room was deleted, false otherwise
- */
+// Deletes a room and all its update history
 export function deleteRoomData(roomCode) {
   const normalizedCode = roomCode.toUpperCase()
   const info = deleteRoomStmt.run(normalizedCode)
@@ -132,22 +109,13 @@ export function deleteRoomData(roomCode) {
   return false
 }
 
-/**
- * Retrieves total number of rooms stored in the database.
- * @returns {number} Number of rooms
- */
+// Returns how many rooms are currently stored
 export function getRoomCount() {
   const row = getRoomCountStmt.get()
   return row ? row.count : 0
 }
 
-/**
- * Automatically purges rooms that have been inactive for more than a set number of days.
- * If a room is active in memory, it skips deletion and updates the last_active_at timestamp.
- * @param {number} days 
- * @param {object} ySocketIO 
- * @returns {number} The number of rooms purged
- */
+// Deletes rooms that haven't been used in the given number of days; skips rooms still open in memory
 export function purgeInactiveRooms(days, ySocketIO) {
   const inactiveRooms = selectInactiveRoomsStmt.all(days)
   let purgedCount = 0
@@ -157,7 +125,6 @@ export function purgeInactiveRooms(days, ySocketIO) {
     const isActiveInMemory = ySocketIO && ySocketIO.documents && ySocketIO.documents.has(roomCode)
 
     if (isActiveInMemory) {
-      console.log(`[db-cleanup] Room ${roomCode} is active in memory. Skipping deletion and bumping last_active_at.`)
       updateActiveRoomStmt.run(room.id)
     } else {
       deleteRoomStmt.run(roomCode)

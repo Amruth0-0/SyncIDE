@@ -1,12 +1,7 @@
 import ivm from "isolated-vm"
 import * as esbuild from "esbuild"
 
-/**
- * Runs the provided code in a secure isolated-vm sandbox.
- * @param {string} code - The JS/TS code to execute.
- * @param {string} language - The language of the code ('javascript' or 'typescript').
- * @param {function} onOutput - Callback invoked with { type: 'stdout'|'stderr', text: string }.
- */
+// Runs user code safely in an isolated sandbox with a 10-second time limit
 export async function runCode(code, language, onOutput) {
   let jsCode = code
   
@@ -32,10 +27,9 @@ export async function runCode(code, language, onOutput) {
     context = await isolate.createContext()
     const jail = context.global
     
-    // Allow the jail to reference itself as global
     await jail.set("global", jail.derefInto())
     
-    // Inject the logging infrastructure
+    // Inject a console object so user code can log output back to us
     await context.evalClosure(`
       let outputCallback;
       global.setupCallback = function(cb) {
@@ -83,7 +77,7 @@ export async function runCode(code, language, onOutput) {
       };
     `)
 
-    // Create a Reference to our node-side onOutput callback
+    // Wire the output callback into the sandbox
     callbackRef = new ivm.Reference((type, text) => {
       onOutput({ type, text })
     })
@@ -91,7 +85,6 @@ export async function runCode(code, language, onOutput) {
     const setupCallback = await jail.get("setupCallback")
     await setupCallback.apply(undefined, [callbackRef])
 
-    // Compile and run script with a 10-second timeout limit
     const script = await isolate.compileScript(jsCode)
     await script.run(context, { timeout: 10000 })
   } catch (err) {
