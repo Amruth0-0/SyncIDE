@@ -1,7 +1,9 @@
+import { useState, useEffect } from "react"
 import "./App.css"
 import { useAppContext } from "../context/AppContext"
 
 // Component imports
+import LandingPage from "../components/LandingPage"
 import Lobby from "../components/Lobby"
 import LeftSidebar from "../components/LeftSidebar"
 import TopToolbar from "../components/TopToolbar"
@@ -17,6 +19,45 @@ function App() {
     isSynced,
     theme
   } = useAppContext()
+
+  // Routing State: "home" (LandingPage) or "join" (Lobby)
+  const [route, setRoute] = useState(() => {
+    const path = window.location.pathname
+    const params = new URLSearchParams(window.location.search)
+    if (path === "/join" || params.has("room")) {
+      return "join"
+    }
+    return "home"
+  })
+
+  // Synchronize browser history (popstate back/forward navigation)
+  useEffect(() => {
+    const handlePopState = () => {
+      const path = window.location.pathname
+      const params = new URLSearchParams(window.location.search)
+      if (path === "/join" || params.has("room")) {
+        setRoute("join")
+      } else {
+        setRoute("home")
+      }
+    }
+    window.addEventListener("popstate", handlePopState)
+    return () => window.removeEventListener("popstate", handlePopState)
+  }, [])
+
+  const navigateToHome = () => {
+    setRoute("home")
+    if (window.location.pathname !== "/") {
+      window.history.pushState({}, "", "/")
+    }
+  }
+
+  const navigateToJoin = () => {
+    setRoute("join")
+    if (window.location.pathname !== "/join") {
+      window.history.pushState({}, "", "/join")
+    }
+  }
 
   // Dynamic Loading screen during sync
   if (userName && roomCode && !isSynced) {
@@ -37,9 +78,12 @@ function App() {
     )
   }
 
-  // Lobby Screen View
+  // Routing logic when not active in a room session
   if (!userName || !roomCode) {
-    return <Lobby />
+    if (route === "home") {
+      return <LandingPage onGetStarted={navigateToJoin} />
+    }
+    return <Lobby onNavigateHome={navigateToHome} />
   }
 
   // Collaborative IDE View
