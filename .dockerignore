@@ -1,2 +1,22 @@
+# Secrets
 .env
-node_modules
+*.env.*
+
+# Dependencies — rebuilt inside Docker
+**/node_modules
+
+# Local SQLite DB files
+Backend/database.sqlite
+Backend/database.sqlite-shm
+Backend/database.sqlite-wal
+
+# Frontend build output — built inside Docker
+Frontend/dist
+
+# Git history
+.git
+.gitignore
+
+# Docs & dev-only files
+*.md
+*.log

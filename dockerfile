@@ -1,27 +1,38 @@
 # /* Multi-stage build */
 
+# Stage 1: Build Frontend
 FROM node:20-alpine AS frontend_builder
 
-COPY ./Frontend /app
 WORKDIR /app
 
-RUN npm install
-RUN npm run build 
+COPY ./Frontend/package.json ./Frontend/package-lock.json ./
+RUN npm ci
 
-FROM node:20-alpine 
+COPY ./Frontend .
+RUN npm run build
+
+# Stage 2: Production Backend
+FROM node:20-alpine
 
 RUN apk add --no-cache python3 make g++
 
-COPY ./Backend /app
+ENV NODE_ENV=production
+
 WORKDIR /app
 
-RUN npm install && npm rebuild better-sqlite3 --build-from-source
+COPY ./Backend/package.json ./Backend/package-lock.json ./
 
-COPY --from=frontend_builder /app/dist /app/public
+RUN npm ci --omit=dev && \
+  npm rebuild better-sqlite3 --build-from-source && \
+  npm rebuild isolated-vm --build-from-source
+
+COPY ./Backend .
+
+COPY --from=frontend_builder /app/dist ./public
 
 EXPOSE 3000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
   CMD wget --no-verbose --tries=1 --spider http://localhost:3000/health || exit 1
 
-CMD ["npm", "start"]
+CMD ["node", "server.js"]
