@@ -575,7 +575,7 @@ export function AppProvider({ children }) {
     setLineComments([])
     setChatOpen(false)
     setUnreadCount(0)
-    window.history.pushState({}, "", window.location.pathname)
+    window.history.pushState({}, "", "/")
   }
 
   // Create new file
