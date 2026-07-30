@@ -27,7 +27,7 @@ class ErrorBoundary extends React.Component {
           <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(244,63,94,0.15),rgba(255,255,255,0))]" />
           <div className="w-full max-w-md z-10 text-center animate-fade-in">
             <div className="flex justify-center mb-6">
-              <span className="p-3 bg-rose-600/20 border border-rose-500/30 rounded-2xl shadow-lg shadow-rose-600/10 flex items-center justify-center text-rose-450 animate-pulse">
+              <span className="p-3 bg-rose-600/20 border border-rose-500/30 rounded-2xl shadow-lg shadow-rose-600/10 flex items-center justify-center text-rose-400 animate-pulse">
                 <AlertOctagon size={36} />
               </span>
             </div>

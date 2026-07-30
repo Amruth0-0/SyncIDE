@@ -108,6 +108,15 @@ function EditorContainer() {
     }
   }, [lineComments, activeFileId, ydoc])
 
+  // Notify AppContext when Editor unmounts to clear disposed references
+  useEffect(() => {
+    return () => {
+      handleEditorMount(null, null)
+      editorRef.current = null
+      monacoRef.current = null
+    }
+  }, [handleEditorMount])
+
   return (
     <div className="flex-1 w-full bg-bg-primary relative min-h-0">
       {activeFileId ? (

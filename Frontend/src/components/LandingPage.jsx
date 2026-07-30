@@ -67,51 +67,52 @@ const FEATURES = [
     icon: Users,
     iconColor: "",
     title: "Real-Time Collaboration",
-    desc: "Edit code simultaneously with conflict-free sync powered by Yjs CRDTs. See live cursors, selections, and keystrokes from every connected peer — instantly."
+    desc: "Edit simultaneously with Yjs CRDTs — see cursors, selections, and keystrokes from every peer in real time."
   },
   {
     icon: Code2,
     iconColor: "lp-feature-icon-purple",
     title: "Monaco Editor Engine",
-    desc: "The same engine behind VS Code. Full syntax highlighting, IntelliSense autocomplete, minimap, and all the keybindings you already know."
+    desc: "VS Code's engine in the browser with full IntelliSense, syntax highlighting, minimap, and familiar keybindings."
   },
   {
     icon: Shield,
     iconColor: "lp-feature-icon-cyan",
     title: "Secure Code Execution",
-    desc: "Run JavaScript & TypeScript directly from the editor. Code executes inside a memory-limited, time-boxed isolated-vm sandbox — safe and instant."
+    desc: "Run JavaScript & TypeScript safely in isolated-vm sandboxes with memory and time limits."
   },
   {
     icon: FolderTree,
     iconColor: "lp-feature-icon-emerald",
     title: "In-Browser File Explorer",
-    desc: "Create, rename, and delete files with automatic language detection from file extensions. A full project workspace — right in your browser."
+    desc: "Create, rename, and delete files with automatic language detection from extensions."
   },
   {
     icon: Link2,
     iconColor: "lp-feature-icon-rose",
     title: "Room-Based Collaboration",
-    desc: "Create named rooms with shareable invite links. Paste the link to your partner and you're pair-programming in seconds."
+    desc: "Create named rooms with shareable invite links and start pair programming in seconds."
   },
   {
     icon: MessageSquare,
     iconColor: "lp-feature-icon-amber",
     title: "Built-In Chat",
-    desc: "Discuss ideas without leaving the editor. Real-time messaging with unread badge tracking, synced via Yjs shared types."
+    desc: "Discuss ideas without leaving the editor with real-time messaging and unread badges."
   },
   {
     icon: MessageCircleCode,
     iconColor: "",
     title: "Line-by-Line Comments",
-    desc: "Right-click any line to add contextual code comments with author attribution, color coding, and resolution tracking."
+    desc: "Right-click any line to add contextual comments with author attribution and resolution status."
   },
   {
     icon: Download,
     iconColor: "lp-feature-icon-cyan",
     title: "One-Click ZIP Export",
-    desc: "Bundle and download your entire workspace as a .zip archive directly from the browser. No server roundtrip required."
+    desc: "Download your entire workspace as a ZIP archive — no server roundtrip required."
   }
 ]
+
 
 const HOW_IT_WORKS = [
   {
@@ -141,7 +142,6 @@ const TECH_STACK = [
   { icon: "🛡️", name: "isolated-vm" },
   { icon: "🗄️", name: "SQLite" },
   { icon: "🐳", name: "Docker" },
-  { icon: "☁️", name: "AWS ECS" }
 ]
 
 /* ───────────────────────────────────────────

@@ -60,7 +60,7 @@ function App() {
   }
 
   // Dynamic Loading screen during sync
-  if (userName && roomCode && !isSynced) {
+  if (userName?.trim() && roomCode?.trim() && !isSynced) {
     return (
       <main className={`h-screen w-full flex flex-col justify-center items-center p-4 selection:bg-indigo-500 selection:text-white relative ${theme === "light" ? "bg-slate-50 light" : "bg-slate-950 dark"}`}>
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(99,102,241,0.15),rgba(255,255,255,0))]" />
@@ -79,7 +79,7 @@ function App() {
   }
 
   // Routing logic when not active in a room session
-  if (!userName || !roomCode) {
+  if (!userName?.trim() || !roomCode?.trim()) {
     if (route === "home") {
       return <LandingPage onGetStarted={navigateToJoin} />
     }

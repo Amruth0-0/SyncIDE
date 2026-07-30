@@ -1,4 +1,4 @@
-import { useRef, useMemo, useState, useEffect, createContext, useContext } from "react"
+import { useRef, useMemo, useState, useEffect, useCallback, createContext, useContext } from "react"
 
 export const AppContext = createContext()
 
@@ -41,9 +41,10 @@ const generateRoomCode = () => {
 
 export function AppProvider({ children }) {
   // Authentication & Lobby states
-  const [userName, setUserName] = useState(() => localStorage.getItem("syncide_username") || "")
+  const [userName, setUserName] = useState(() => (localStorage.getItem("syncide_username") || "").trim())
   const [roomCode, setRoomCode] = useState(() => {
-    return new URLSearchParams(window.location.search).get("room") || ""
+    const raw = new URLSearchParams(window.location.search).get("room") || ""
+    return raw.replace(/[^A-Z0-9]/gi, "").toUpperCase().slice(0, 5)
   })
   const [lobbyName, setLobbyName] = useState(userName)
   const [lobbyRoom, setLobbyRoom] = useState(roomCode)
@@ -130,10 +131,11 @@ export function AppProvider({ children }) {
 
   // Check URL changes for room code
   useEffect(() => {
-    const searchRoom = new URLSearchParams(window.location.search).get("room")
-    if (searchRoom && searchRoom !== roomCode) {
-      setRoomCode(searchRoom)
-      setLobbyRoom(searchRoom)
+    const searchRoom = new URLSearchParams(window.location.search).get("room") || ""
+    const cleaned = searchRoom.replace(/[^A-Z0-9]/gi, "").toUpperCase().slice(0, 5)
+    if (cleaned !== roomCode) {
+      setRoomCode(cleaned)
+      setLobbyRoom(cleaned)
     }
   }, [roomCode])
 
@@ -253,7 +255,13 @@ export function AppProvider({ children }) {
 
       const syncPresence = () => {
         const states = Array.from(ioProvider.awareness.getStates().values())
-        setUsers(states.filter((state) => state.user && state.user.userName).map((state) => state.user))
+        const userMap = new Map()
+        for (const state of states) {
+          if (state.user && state.user.userName) {
+            userMap.set(state.user.userName, state.user)
+          }
+        }
+        setUsers(Array.from(userMap.values()))
       }
 
       ioProvider.awareness.on("change", syncPresence)
@@ -273,6 +281,11 @@ export function AppProvider({ children }) {
           ioProvider.disconnect()
         } else if (error.message === "USERNAME_TAKEN") {
           setJoinError("Connection rejected: Username is already taken by another active session.")
+          setUserName("")
+          localStorage.removeItem("syncide_username")
+          ioProvider.disconnect()
+        } else if (error.message === "INVALID_USERNAME") {
+          setJoinError("Connection rejected: Valid username is required (at least 2 characters).")
           setUserName("")
           localStorage.removeItem("syncide_username")
           ioProvider.disconnect()
@@ -449,12 +462,14 @@ export function AppProvider({ children }) {
 
   // Monaco binding management on active tab switch
   useEffect(() => {
-    if (!editor || !monaco || !activeFileId || !provider) return
-
     if (bindingRef.current) {
-      bindingRef.current.destroy()
+      try {
+        bindingRef.current.destroy()
+      } catch (err) {}
       bindingRef.current = null
     }
+
+    if (!editor || !monaco || !activeFileId || !provider) return
 
     const fileMapVal = yfilesMap.get(activeFileId)
     if (!fileMapVal) return
@@ -466,46 +481,57 @@ export function AppProvider({ children }) {
     const modelUri = monaco.Uri.file(`${roomCode}_${activeFileId}_${fileName}`)
     let model = monaco.editor.getModel(modelUri)
 
-    if (!model) {
+    if (!model || model.isDisposed()) {
       model = monaco.editor.createModel(ytext.toString(), fileLang, modelUri)
     } else {
       monaco.editor.setModelLanguage(model, fileLang)
     }
 
-    editor.setModel(model)
+    try {
+      editor.setModel(model)
 
-    const binding = new MonacoBinding(
-      ytext,
-      model,
-      new Set([editor]),
-      null
-    )
-    bindingRef.current = binding
+      const binding = new MonacoBinding(
+        ytext,
+        model,
+        new Set([editor]),
+        null
+      )
+      bindingRef.current = binding
 
-    const cursorListener = editor.onDidChangeCursorSelection(() => {
-      const sel = editor.getSelection()
-      if (sel) {
-        let anchor = model.getOffsetAt(sel.getStartPosition())
-        let head = model.getOffsetAt(sel.getEndPosition())
+      const cursorListener = editor.onDidChangeCursorSelection(() => {
+        try {
+          if (!model || model.isDisposed()) return
+          const sel = editor.getSelection()
+          if (sel) {
+            let anchor = model.getOffsetAt(sel.getStartPosition())
+            let head = model.getOffsetAt(sel.getEndPosition())
 
-        provider.awareness.setLocalStateField("selection", {
-          anchor: Y.createRelativePositionFromTypeIndex(ytext, anchor),
-          head: Y.createRelativePositionFromTypeIndex(ytext, head)
-        })
+            provider.awareness.setLocalStateField("selection", {
+              anchor: Y.createRelativePositionFromTypeIndex(ytext, anchor),
+              head: Y.createRelativePositionFromTypeIndex(ytext, head)
+            })
+          }
+        } catch (err) {}
+      })
+
+      return () => {
+        if (bindingRef.current) {
+          try {
+            bindingRef.current.destroy()
+          } catch (err) {}
+          bindingRef.current = null
+        }
+        cursorListener.dispose()
+
+        if (editor && remoteDecorationsRef.current.length > 0) {
+          try {
+            editor.deltaDecorations(remoteDecorationsRef.current, [])
+          } catch (err) {}
+          remoteDecorationsRef.current = []
+        }
       }
-    })
-
-    return () => {
-      if (bindingRef.current) {
-        bindingRef.current.destroy()
-        bindingRef.current = null
-      }
-      cursorListener.dispose()
-
-      if (editor && remoteDecorationsRef.current.length > 0) {
-        editor.deltaDecorations(remoteDecorationsRef.current, [])
-        remoteDecorationsRef.current = []
-      }
+    } catch (err) {
+      console.warn("Monaco binding initialization error:", err)
     }
   }, [activeFileId, provider, editor, monaco, roomCode, yfilesMap])
 
@@ -514,14 +540,19 @@ export function AppProvider({ children }) {
     e.preventDefault()
     setJoinError("")
 
-    if (!lobbyName.trim()) {
+    const trimmedName = lobbyName.trim()
+    if (!trimmedName) {
       setJoinError("Username is required.")
       return
     }
+    if (trimmedName.length < 2) {
+      setJoinError("Username must be at least 2 characters long.")
+      return
+    }
 
-    let targetRoom = lobbyRoom.trim().toUpperCase()
-    if (!targetRoom) {
-      setJoinError("Room code is required.")
+    let targetRoom = lobbyRoom.replace(/[^A-Z0-9]/gi, "").toUpperCase().slice(0, 5)
+    if (!targetRoom || targetRoom.length !== 5) {
+      setJoinError("Invalid room code format. Must be exactly 5 alphanumeric characters.")
       return
     }
 
@@ -535,8 +566,8 @@ export function AppProvider({ children }) {
         if (data.isFull) {
           setJoinError(`This room is full (maximum ${data.maxRoomSize || 2} participants allowed).`)
         } else {
-          localStorage.setItem("syncide_username", lobbyName.trim())
-          setUserName(lobbyName.trim())
+          localStorage.setItem("syncide_username", trimmedName)
+          setUserName(trimmedName)
           setRoomCode(targetRoom)
           window.history.pushState({}, "", `?room=${targetRoom}`)
         }
@@ -565,6 +596,7 @@ export function AppProvider({ children }) {
     }
     ydoc.destroy()
     setSessionKey((prev) => prev + 1)
+    localStorage.removeItem("syncide_username")
     setUserName("")
     setRoomCode("")
     setLobbyRoom("")
@@ -578,23 +610,43 @@ export function AppProvider({ children }) {
     window.history.pushState({}, "", "/")
   }
 
+  // Automatic safeguard for remote file deletion & open tabs cleanup
+  useEffect(() => {
+    if (files.length === 0) return
+
+    const existingIds = new Set(files.map((f) => f.id))
+
+    // Clean up closed/deleted file tabs
+    setOpenFileIds((prev) => {
+      const valid = prev.filter((id) => existingIds.has(id))
+      return valid.length === prev.length ? prev : valid
+    })
+
+    // If currently active file was deleted remotely by a collaborator, safely switch active tab
+    if (activeFileId && !existingIds.has(activeFileId)) {
+      const remainingOpen = openFileIds.filter((id) => existingIds.has(id))
+      const fallback = remainingOpen[remainingOpen.length - 1] || files[0]?.id || null
+      setActiveFileId(fallback)
+    }
+  }, [files, activeFileId, openFileIds])
+
   // Create new file
   const handleAddFile = (e) => {
     e.preventDefault()
     setNewFileError("")
-    const name = newFileName.trim()
+    const name = newFileName.trim().replace(/\\/g, "/")
 
     if (!name) {
       setNewFileError("File name is required.")
       return
     }
-    const nameRegex = /^[a-zA-Z0-9_\-\.]+$/
-    if (!nameRegex.test(name)) {
-      setNewFileError("File name contains invalid characters. Only alphanumeric, underscores, hyphens, and dots are allowed.")
+    const nameRegex = /^[a-zA-Z0-9_\-\.\/]+$/
+    if (!nameRegex.test(name) || name.startsWith("/") || name.endsWith("/") || name.includes("//")) {
+      setNewFileError("Invalid file path format. Use valid names like utils/math.js.")
       return
     }
     if (files.some((f) => f.name.toLowerCase() === name.toLowerCase())) {
-      setNewFileError("A file with this name already exists.")
+      setNewFileError("A file with this path already exists.")
       return
     }
 
@@ -669,16 +721,16 @@ export function AppProvider({ children }) {
 
   // Submit file rename
   const handleRename = (fileId) => {
-    const trimmed = editingFileName.trim()
+    const trimmed = editingFileName.trim().replace(/\\/g, "/")
     if (!trimmed) {
       setEditingFileId(null)
       return
     }
-    const nameRegex = /^[a-zA-Z0-9_\-\.]+$/
-    if (!nameRegex.test(trimmed)) {
+    const nameRegex = /^[a-zA-Z0-9_\-\.\/]+$/
+    if (!nameRegex.test(trimmed) || trimmed.startsWith("/") || trimmed.endsWith("/") || trimmed.includes("//")) {
       setAlertModalState({
         isOpen: true,
-        message: "File name contains invalid characters. Only alphanumeric, underscores, hyphens, and dots are allowed."
+        message: "Invalid file path format. Use valid names like utils/math.js."
       })
       return
     }
@@ -724,11 +776,21 @@ export function AppProvider({ children }) {
   // Close a file tab
   const handleCloseTab = (fileId, e) => {
     e.stopPropagation()
+
+    // 1. Destroy Monaco binding immediately if closing the currently active tab
+    if (activeFileId === fileId && bindingRef.current) {
+      try {
+        bindingRef.current.destroy()
+      } catch (err) {}
+      bindingRef.current = null
+    }
+
     const nextTabs = openFileIds.filter((id) => id !== fileId)
     setOpenFileIds(nextTabs)
 
+    const nextActiveId = activeFileId === fileId ? (nextTabs[nextTabs.length - 1] || nextTabs[0] || null) : activeFileId
     if (activeFileId === fileId) {
-      setActiveFileId(nextTabs[nextTabs.length - 1] || nextTabs[0] || null)
+      setActiveFileId(nextActiveId)
     }
 
     // Dispose of the closed file's Monaco model to prevent memory leaks
@@ -737,8 +799,17 @@ export function AppProvider({ children }) {
       if (file) {
         const modelUri = monaco.Uri.file(`${roomCode}_${fileId}_${file.name}`)
         const existingModel = monaco.editor.getModel(modelUri)
-        if (existingModel) {
-          existingModel.dispose()
+        if (existingModel && !existingModel.isDisposed()) {
+          // If no active file remains, clear model on editor before disposing
+          if (editor && !nextActiveId) {
+            try {
+              const emptyModel = monaco.editor.createModel("", "plaintext")
+              editor.setModel(emptyModel)
+            } catch (_) {}
+          }
+          try {
+            existingModel.dispose()
+          } catch (_) {}
         }
       }
     }
@@ -762,10 +833,10 @@ export function AppProvider({ children }) {
   }
 
   // Editor mount callback
-  const handleEditorMount = (editorInstance, monacoInstance) => {
+  const handleEditorMount = useCallback((editorInstance, monacoInstance) => {
     setEditor(editorInstance)
     setMonaco(monacoInstance)
-  }
+  }, [])
 
   // Trigger code execution on the server
   const executeCode = () => {
