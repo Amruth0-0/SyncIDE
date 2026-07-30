@@ -1,22 +1,18 @@
 import { isValidRoomCode } from "../utils/validators.js"
-import { getRoomClientCount, deleteRoom } from "../services/roomService.js"
-import { MAX_ROOM_SIZE } from "../config/env.js"
+import { getRoomStatusDetails, deleteRoom } from "../services/roomService.js"
 
 export const getRoomStatus = (io) => (req, res) => {
   const roomCode = (req.params.roomCode || "").toUpperCase()
   if (!isValidRoomCode(roomCode)) {
     return res.status(400).json({
       success: false,
-      error: "Invalid room code format. Must be 1-10 alphanumeric characters."
+      error: "Invalid room code format. Must be exactly 5 alphanumeric characters."
     })
   }
 
-  const clientCount = getRoomClientCount(io, roomCode)
-  res.status(200).json({
-    roomCode,
-    activeUsersCount: clientCount,
-    maxRoomSize: MAX_ROOM_SIZE,
-    isFull: clientCount >= MAX_ROOM_SIZE,
+  const statusDetails = getRoomStatusDetails(io, roomCode)
+  return res.status(200).json({
+    ...statusDetails,
     success: true,
   })
 }
@@ -26,7 +22,7 @@ export const deleteRoomHandler = (ySocketIO) => async (req, res) => {
   if (!isValidRoomCode(roomCode)) {
     return res.status(400).json({
       success: false,
-      error: "Invalid room code format. Must be 1-10 alphanumeric characters."
+      error: "Invalid room code format. Must be exactly 5 alphanumeric characters."
     })
   }
 

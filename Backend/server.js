@@ -49,3 +49,13 @@ const cleanupAndExit = () => {
 
 process.on("SIGTERM", cleanupAndExit)
 process.on("SIGINT", cleanupAndExit)
+
+// Catch unhandled promise rejections to keep the server running
+const KNOWN_AUTH_ERRORS = new Set(["USERNAME_TAKEN", "ROOM_FULL", "INVALID_ROOM", "INVALID_USERNAME"])
+process.on("unhandledRejection", (reason) => {
+  if (reason instanceof Error && KNOWN_AUTH_ERRORS.has(reason.message)) {
+    console.log(`[auth] Unhandled auth rejection caught at process level: ${reason.message}`)
+  } else {
+    console.error("[server] Unhandled promise rejection:", reason)
+  }
+})
