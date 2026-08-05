@@ -1,5 +1,4 @@
 import {
-  FileCode,
   AlertTriangle,
   RefreshCw,
   PlusCircle,
@@ -8,6 +7,7 @@ import {
 } from "lucide-react"
 
 import { useAppContext } from "../context/AppContext"
+import { BrandFull } from "./BrandLogo"
 
 function Lobby({ onNavigateHome }) {
   const {
@@ -36,13 +36,7 @@ function Lobby({ onNavigateHome }) {
           className="flex items-center gap-2.5 group cursor-pointer border-none bg-transparent text-left"
           title="Return to Home"
         >
-          <span className="p-2 bg-indigo-600 rounded-xl shadow-md shadow-indigo-600/30 group-hover:scale-105 transition-transform flex items-center justify-center">
-            <FileCode size={20} className="text-white" />
-          </span>
-          <div className="flex flex-col">
-            <span className="font-bold text-lg leading-none gradient-text">SyncIDE</span>
-            <span className="text-[10px] text-text-muted font-medium tracking-wide">COLLABORATIVE IDE</span>
-          </div>
+          <BrandFull height={30} className="group-hover:scale-105 transition-transform" />
         </button>
 
         {/* Action Controls */}
@@ -83,10 +77,7 @@ function Lobby({ onNavigateHome }) {
             className="inline-flex items-center justify-center gap-3 group cursor-pointer border-none bg-transparent mb-2"
             title="Return to Home"
           >
-            <span className="p-2.5 bg-indigo-600 rounded-xl shadow-lg shadow-indigo-600/30 group-hover:scale-105 transition-transform flex items-center justify-center">
-              <FileCode size={30} className="text-indigo-100" />
-            </span>
-            <span className="text-4xl font-extrabold tracking-tight gradient-text">SyncIDE</span>
+            <BrandFull height={48} className="group-hover:scale-105 transition-transform" />
           </button>
           <p className="text-text-secondary text-sm">Real-time collaborative pair programming environment</p>
         </div>

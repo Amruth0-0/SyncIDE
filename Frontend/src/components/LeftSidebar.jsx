@@ -14,8 +14,8 @@ import {
   Clock
 } from "lucide-react"
 import { getLanguageFromExtension } from "../utils/languageUtils"
-
 import { useAppContext } from "../context/AppContext"
+import { BrandFull } from "./BrandLogo"
 
 function LeftSidebar() {
   const {
@@ -75,10 +75,7 @@ function LeftSidebar() {
         {/* Logo & Leave Button */}
         <div className="p-4 border-b border-border-primary flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <span className="p-1.5 bg-indigo-600 rounded-lg shadow-md shadow-indigo-600/10 flex items-center justify-center">
-              <FileCode size={18} className="text-white" />
-            </span>
-            <span className="font-bold text-lg tracking-tight gradient-text">SyncIDE</span>
+            <BrandFull height={28} />
           </div>
           <button
             onClick={handleLeave}

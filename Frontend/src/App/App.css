@@ -174,3 +174,21 @@
   opacity: 0.6;
 }
 
+/* Brand Logo Utilities */
+.brand-icon-img,
+.brand-logo-full {
+  display: inline-block;
+  transition: transform 0.2s ease, filter 0.2s ease;
+}
+
+.dark .brand-icon-img,
+.dark .brand-logo-full {
+  filter: brightness(0) invert(1);
+}
+
+.light .brand-icon-img,
+.light .brand-logo-full {
+  filter: brightness(0.1);
+}
+
+

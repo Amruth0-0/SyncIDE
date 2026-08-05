@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react"
 import {
-  FileCode,
   Users,
   Play,
   FolderTree,
@@ -15,6 +14,7 @@ import {
   Shield,
   Zap
 } from "lucide-react"
+import { BrandIcon, BrandFull } from "./BrandLogo"
 import "./LandingPage.css"
 
 function GithubIcon({ size = 18, ...props }) {
@@ -179,10 +179,7 @@ export default function LandingPage({ onGetStarted }) {
       <nav className={`lp-navbar ${navScrolled ? "lp-navbar-scrolled" : ""}`}>
         <div className="lp-navbar-inner">
           <a href="#" className="lp-logo" onClick={(e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }) }}>
-            <span className="lp-logo-icon">
-              <FileCode size={20} color="#fff" />
-            </span>
-            SyncIDE
+            <BrandFull height={28} />
           </a>
 
           <ul className="lp-nav-links">
@@ -212,8 +209,8 @@ export default function LandingPage({ onGetStarted }) {
       <section className="lp-hero" ref={heroRef}>
         <div className="lp-bg-glow-purple" />
 
-        <div className="lp-reveal lp-hero-badge">
-          <span className="lp-hero-badge-dot" />
+        <div className="lp-reveal lp-hero-badge flex items-center gap-2">
+          <BrandIcon size={14} color="currentColor" />
           Open-Source Collaborative IDE
         </div>
 
@@ -431,7 +428,8 @@ export default function LandingPage({ onGetStarted }) {
       {/* ─── Footer ─── */}
       <footer className="lp-footer">
         <div className="lp-footer-inner">
-          <span className="lp-footer-text">
+          <span className="lp-footer-text flex items-center gap-2">
+            <BrandIcon size={16} color="currentColor" />
             © {new Date().getFullYear()} SyncIDE — Open Source Collaborative IDE
           </span>
           <div className="lp-footer-links">
