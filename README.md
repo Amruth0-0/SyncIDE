@@ -1,6 +1,6 @@
 <div align="center">
   <h1>⚡ SyncIDE</h1>
-  <p><b>Real-time Collaborative Pair Programming Sandbox for JavaScript & TypeScript</b></p>
+  <p><b>Real-Time Collaborative Code Editor & Execution Environment</b></p>
   <p>Zero local toolchain required. Instant CRDT document sync, VS Code Monaco editing, and secure V8 sandboxed execution in your browser.</p>
 
   <p>
@@ -10,6 +10,7 @@
     <a href="https://yjs.dev/"><img src="https://img.shields.io/badge/Yjs-CRDT-D32F2F?style=for-the-badge" alt="Yjs" /></a>
     <a href="https://microsoft.github.io/monaco-editor/"><img src="https://img.shields.io/badge/Monaco_Editor-v0.52-007ACC?style=for-the-badge&logo=visualstudiocode&logoColor=white" alt="Monaco Editor" /></a>
     <a href="https://docker.com"><img src="https://img.shields.io/badge/Docker-Multi--stage-2496ED?style=for-the-badge&logo=docker&logoColor=white" alt="Docker" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL_v3.0-blue?style=for-the-badge" alt="License" /></a>
   </p>
 
   <p>
@@ -324,3 +325,7 @@ Contributions are welcome! Please follow these steps:
 Please ensure your code builds cleanly (`npm run build` in Frontend) before opening PRs.
 
 ---
+
+## 📄 License
+
+This project is licensed under the [GNU General Public License v3.0](LICENSE).
