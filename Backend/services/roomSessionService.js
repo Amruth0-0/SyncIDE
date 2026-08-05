@@ -17,7 +17,14 @@ export async function validateHandshake(handshake, io) {
   const nspName = `/yjs|${roomCode}`
   const sockets = Array.from(io.of(nspName).sockets.values())
 
-  const userName = handshake.auth?.userName || handshake.query?.userName
+  const rawUserName = handshake.auth?.userName || handshake.query?.userName
+  const userName = typeof rawUserName === "string" ? rawUserName.trim() : ""
+
+  if (!userName || userName.length < 2) {
+    console.log(`[auth] Rejected: invalid or empty userName "${rawUserName}"`)
+    throw new Error("INVALID_USERNAME")
+  }
+
   const sessionUuid = handshake.auth?.sessionUuid || handshake.query?.sessionUuid
 
   const isAlreadyConnected = sockets.some(

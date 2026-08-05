@@ -1,11 +1,11 @@
-import { purgeInactiveRooms, getRoomCount } from "../services/dbService.js"
+import { purgeStaleRooms, getTotalRoomCount } from "../services/roomService.js"
 
 export const startCleanupJob = (ySocketIO) => {
   // Report DB state and purge stale rooms on startup
   try {
-    const existingCount = getRoomCount()
+    const existingCount = getTotalRoomCount()
     console.log(`[startup] SQLite ready — ${existingCount} persistent rooms loaded.`)
-    const purgedCount = purgeInactiveRooms(30, ySocketIO)
+    const purgedCount = purgeStaleRooms(30, ySocketIO)
     if (purgedCount > 0) {
       console.log(`[startup] Purged ${purgedCount} inactive rooms.`)
     }
@@ -17,7 +17,7 @@ export const startCleanupJob = (ySocketIO) => {
   // Prevents this timer from keeping the process alive during shutdown
   setInterval(() => {
     try {
-      const purgedCount = purgeInactiveRooms(30, ySocketIO)
+      const purgedCount = purgeStaleRooms(30, ySocketIO)
       if (purgedCount > 0) {
         console.log(`[cron] Purged ${purgedCount} inactive rooms.`)
       }

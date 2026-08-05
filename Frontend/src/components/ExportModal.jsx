@@ -172,7 +172,7 @@ function ExportModal({
 
             {/* File list */}
             {filesExpanded && (
-              <div className="flex flex-col" style={{ background: "var(--bg-primary)" }}>
+              <div className="flex flex-col max-h-48 overflow-y-auto" style={{ background: "var(--bg-primary)" }}>
                 {files.map((file, idx) => {
                   const isChecked = selectedIds.has(file.id)
                   const isCode = getLanguageFromExtension(file.name) !== "plaintext"

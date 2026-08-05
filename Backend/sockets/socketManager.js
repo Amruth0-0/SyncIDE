@@ -7,7 +7,6 @@ import { validateHandshake, releasePendingConnection } from "../services/roomSes
 import { tryAcquireExecution, releaseExecution } from "../services/executionService.js"
 
 const executionRegistry = new Map() // roomCode -> { activeCount: number, timestamps: number[] }
-const pendingConnections = new Map() // roomCode -> count
 
 export const setupSockets = (httpServer) => {
   const io = new Server(httpServer, {
@@ -19,27 +18,26 @@ export const setupSockets = (httpServer) => {
 
   const ySocketIO = new YSocketIO(io, {
     gcEnabled: true,
-    authenticate: (handshake) => validateHandshake(handshake, io),
+    // Authentication is handled by custom middleware below
   })
 
   ySocketIO.persistence = yjsPersistence
   ySocketIO.initialize()
 
-  // Patch the YSocketIO middleware to properly forward auth errors to the client
-  if (ySocketIO.nsp && ySocketIO.nsp.fns) {
-    const originalMiddleware = ySocketIO.nsp.fns[0]
-    ySocketIO.nsp.fns[0] = (socket, next) => {
-      Promise.resolve(originalMiddleware(socket, next)).catch((err) => next(err))
+  // Connect authentication middleware
+  ySocketIO.nsp.use(async (socket, next) => {
+    try {
+      await validateHandshake(socket.handshake, io)
+      next()
+    } catch (err) {
+      console.log(`[auth] Connection rejected: ${err.message}`)
+      next(new Error(err.message))
     }
-  }
+  })
 
   ySocketIO.nsp.on("connection", (socket) => {
     const roomCode = socket.nsp.name.replace(/^\/yjs\|/, "").toUpperCase()
     releasePendingConnection(roomCode)
-
-    // Decrement pending connection count
-    const pending = pendingConnections.get(roomCode) || 0
-    pendingConnections.set(roomCode, Math.max(0, pending - 1))
 
     socket.on("execute", async ({ code, language }) => {
       if (language !== "javascript" && language !== "typescript") {

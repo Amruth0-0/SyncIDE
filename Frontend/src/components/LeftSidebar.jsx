@@ -190,7 +190,7 @@ function LeftSidebar() {
                 </button>
               </div>
               {newFileError && (
-                <p className="text-[10px] text-rose-450 mt-1">{newFileError}</p>
+                <p className="text-[10px] text-rose-600 dark:text-white mt-1">{newFileError}</p>
               )}
             </form>
           )}

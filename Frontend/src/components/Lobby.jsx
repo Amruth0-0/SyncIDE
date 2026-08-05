@@ -108,7 +108,7 @@ function Lobby({ onNavigateHome }) {
                 type="text"
                 placeholder="Enter username"
                 value={lobbyName}
-                onChange={(e) => setLobbyName(e.target.value)}
+                onChange={(e) => setLobbyName(e.target.value.replace(/[^a-zA-Z0-9_\-]/g, ""))}
                 className="w-full p-3 bg-bg-primary border border-border-primary rounded-xl text-text-primary glow-input transition-all placeholder:text-text-muted"
               />
             </div>
@@ -120,7 +120,7 @@ function Lobby({ onNavigateHome }) {
                   type="text"
                   placeholder="Enter 5-char code"
                   value={lobbyRoom}
-                  onChange={(e) => setLobbyRoom(e.target.value.toUpperCase())}
+                  onChange={(e) => setLobbyRoom(e.target.value.replace(/[^A-Z0-9]/gi, "").toUpperCase())}
                   maxLength={5}
 
                   className="flex-1 p-3 bg-bg-primary border border-border-primary rounded-xl text-text-primary glow-input uppercase font-mono tracking-widest placeholder:normal-case placeholder:font-sans placeholder:tracking-normal placeholder:text-text-muted"
@@ -138,7 +138,7 @@ function Lobby({ onNavigateHome }) {
             </div>
 
             {joinError && (
-              <div className="p-3.5 bg-rose-500/10 border border-rose-500/20 rounded-xl flex gap-2.5 items-start text-xs text-rose-450 animate-shake">
+              <div className="p-3.5 bg-rose-500/10 border border-rose-500/20 rounded-xl flex gap-2.5 items-start text-xs text-rose-600 dark:text-white animate-shake">
                 <AlertTriangle size={18} className="shrink-0 text-rose-400" />
                 <span>{joinError}</span>
               </div>
