@@ -1,22 +1,18 @@
-# /* Multi-stage build */
+# Multi-stage build: frontend (Alpine) + backend (Debian, native C++ modules)
 
-# Stage 1: Build Frontend
-FROM node:20-alpine AS frontend_builder
-
+FROM node:22-alpine AS frontend_builder
 WORKDIR /app
-
 COPY ./Frontend/package.json ./Frontend/package-lock.json ./
 RUN npm ci
-
 COPY ./Frontend .
 RUN npm run build
 
-# Stage 2: Production Backend
-FROM node:20-alpine
+FROM node:22-bookworm-slim
 
-RUN apk add --no-cache python3 make g++
+RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ && rm -rf /var/lib/apt/lists/*
 
 ENV NODE_ENV=production
+ENV npm_config_nodedir=/usr/local
 
 WORKDIR /app
 
@@ -34,7 +30,7 @@ VOLUME /app/data
 
 EXPOSE 3000
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
-  CMD wget --no-verbose --tries=1 --spider http://localhost:3000/health || exit 1
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD node -e "require('http').get('http://localhost:3000/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"
 
 CMD ["node", "server.js"]
