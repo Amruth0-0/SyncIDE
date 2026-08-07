@@ -20,3 +20,5 @@ Frontend/dist
 # Docs & dev-only files
 *.md
 *.log
+LICENSE
+ARCHITECTURE.md

@@ -1,5 +1,7 @@
 import express from "express"
 import { createServer } from "http"
+import { join, dirname } from "path"
+import { fileURLToPath } from "url"
 import { PORT, MAX_ROOM_SIZE, ALLOWED_ORIGIN } from "./config/env.js"
 import { corsMiddleware } from "./middlewares/cors.js"
 import healthRouter from "./routes/healthRoutes.js"
@@ -8,11 +10,13 @@ import { setupSockets } from "./sockets/socketManager.js"
 import { startCleanupJob } from "./jobs/cleanupJob.js"
 import { flushAllBuffers } from "./sockets/yjsPersistence.js"
 
+const __dirname = dirname(fileURLToPath(import.meta.url))
+
 const app = express()
 
 app.set("trust proxy", true)
 
-// Serve the built frontend from the public folder
+// Serve static frontend assets (JS, CSS, images, etc.)
 app.use(express.static("public"))
 
 // Apply CORS rules
@@ -23,11 +27,11 @@ const httpServer = createServer(app)
 // Start Socket.IO and Yjs collaboration layer
 const { io, ySocketIO } = setupSockets(httpServer)
 
-// Register HTTP routes
 app.use(healthRouter)
 app.use("/api", createRoomRouter(io, ySocketIO))
 
-// Run startup checks and kick off the daily room cleanup schedule
+app.get("{*path}", (_req, res) => res.sendFile(join(__dirname, "public", "index.html")))
+
 startCleanupJob(ySocketIO)
 
 httpServer.listen(PORT, () => {
