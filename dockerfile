@@ -15,7 +15,6 @@ RUN apk add --no-cache python3 make g++
 
 ENV NODE_ENV=production
 WORKDIR /app
-
 COPY ./Backend/package.json ./Backend/package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
 
@@ -29,6 +28,7 @@ WORKDIR /app
 COPY --from=backend_builder /app/node_modules ./node_modules
 COPY ./Backend .
 
+# Copy static frontend bundle from Stage 1
 COPY --from=frontend_builder /app/dist ./public
 VOLUME /app/data
 EXPOSE 3000
