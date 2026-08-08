@@ -1,5 +1,5 @@
 <div align="center">
-  <a href="https://syncide-app.duckdns.org">
+  <a href="https://sync-code.duckdns.org">
     <img src="https://img.shields.io/badge/🚀_Live_Demo-Access_SyncIDE-brightgreen?style=for-the-badge&logo=googlecloud&logoColor=white" alt="Live Demo" />
   </a>
 
